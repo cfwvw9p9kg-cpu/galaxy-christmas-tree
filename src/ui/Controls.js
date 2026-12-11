@@ -126,6 +126,7 @@ export class Controls {
     this.sound?.setOnChange?.(() => this.syncSoundUI());
     if (sharedTree) {
       document.body.classList.add('shared-mode');
+      this.btnPhotos.classList.add('hidden');
       this.experience.setTheme(sharedTree.themeId);
       this.applyThemeUI(this.experience.themeId);
       this.btnBlessing.classList.add('hidden');
