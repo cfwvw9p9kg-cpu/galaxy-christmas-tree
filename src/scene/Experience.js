@@ -333,6 +333,8 @@ export class Experience {
     const preset = QUALITY_PRESETS[qualityId] || QUALITY_PRESETS.auto;
     this.quality = preset.id;
     this.adaptiveResolution.reset();
+    this.fpsFrames = 0;
+    this.fpsWindowStart = performance.now();
     const scale = this.mobile ? preset.scaleMobile : preset.scaleDesktop;
     const t0 = performance.now();
     const count = this.treeParticles.rebuild(scale, preset.sizeBoost);
@@ -1088,7 +1090,8 @@ export class Experience {
         this.currentFps = Math.round((this.fpsFrames * 1000) / fpsElapsed);
         this.fpsFrames = 0;
         this.fpsWindowStart = now;
-        if (this.quality === 'auto' && this.adaptiveResolution.sample(this.currentFps)) {
+        const minScale = QUALITY_PRESETS[this.quality].adaptiveMinScale;
+        if (minScale && this.adaptiveResolution.sample(this.currentFps, minScale)) {
           this._resize();
         }
         this._emitStatus();

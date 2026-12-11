@@ -127,6 +127,7 @@ export const QUALITY_PRESETS = {
     maxDprMobile: 1.0,
     maxDim: 1600,
     maxDimMobile: 840,
+    adaptiveMinScale: 0.60,
     sizeBoost: 1.14,
   },
   low: {
@@ -160,6 +161,7 @@ export const QUALITY_PRESETS = {
     maxDprMobile: 1.35,
     maxDim: 1920,
     maxDimMobile: 1152,
+    adaptiveMinScale: 0.72,
     sizeBoost: 1.04,
   },
 };

@@ -1,0 +1,15 @@
+export const PUBLISHED_TRACKS = [
+  ['jay-chou-snow', '周杰伦 · 发如雪'],
+  ['jay-chou-balloon', '周杰伦 · 告白气球'],
+  ['g-dragon-untitled', 'G-DRAGON · Untitled, 2014'],
+  ['googoo-wind', 'GooGoo · 可能是风太大了吧'],
+  ['jing-di-out-of-control', '井迪 · 失控'],
+  ['prism-one-day', '棱镜乐队 · 总有一天你会出现在我身边'],
+  ['richie-ren-i-am-here', '任贤齐 · 还有我'],
+  ['joker-xue-fox', '薛之谦 · 狐狸'],
+  ['adam-lambert-whataya-want-from-me', 'Adam Lambert · Whataya Want from Me'],
+  ['onerepublic-counting-stars', 'OneRepublic · Counting Stars'],
+  ['lun-sang-huan-huan', '伦桑 · 缓缓'],
+  ['ai-cover-tear-bridge', '网络AI · 泪桥（AI孙燕姿版）'],
+  ['guo-ding-we-two', '郭顶 · 我们俩'],
+].map(([slug, name]) => ({ name, src: new URL(`../../audio/tracks/${slug}.mp3`, import.meta.url).href }));

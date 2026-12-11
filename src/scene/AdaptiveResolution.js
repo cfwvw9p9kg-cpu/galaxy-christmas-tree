@@ -20,10 +20,10 @@ export class AdaptiveResolution {
   }
 
   // The renderer measures one FPS sample every 500 ms.
-  sample(fps) {
+  sample(fps, minScale = SCALES.at(-1)) {
     this.slowWindows = fps < 48 ? this.slowWindows + 1 : 0;
     this.fastWindows = fps >= 55 ? this.fastWindows + 1 : 0;
-    if (this.slowWindows >= 2 && this.step < SCALES.length - 1) {
+    if (this.slowWindows >= 2 && SCALES[this.step + 1] >= minScale) {
       this.step++;
     } else if (this.fastWindows >= 20 && this.step > 0) {
       this.step--;

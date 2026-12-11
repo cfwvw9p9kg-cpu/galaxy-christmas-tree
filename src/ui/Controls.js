@@ -782,13 +782,11 @@ export class Controls {
       this.btnSound.classList.toggle('active', playing);
       this.btnSound.classList.toggle('pending', pending);
       this.btnSound.setAttribute('aria-pressed', String(on));
-      this.btnSound.setAttribute(
-        'aria-label',
-        playing ? '关闭音乐与音效' : pending ? '音乐已默认开启，点击开始播放' : '开启音乐与音效'
-      );
-      this.btnSound.title = pending
-        ? `音乐已默认开启，点击开始播放${trackName ? ` · ${trackName}` : ''} (M)`
-        : `${playing ? '关闭' : '开启'}音乐与音效${trackName ? ` · ${trackName}` : ''} (M)`;
+      let label = '开启音乐与音效';
+      if (playing) label = '关闭音乐与音效';
+      else if (pending) label = this.sound.trackLoad ? '歌曲正在加载，点击关闭' : '音乐已默认开启，点击开始播放';
+      this.btnSound.setAttribute('aria-label', label);
+      this.btnSound.title = `${label}${trackName ? ` · ${trackName}` : ''} (M)`;
     }
     if (playing && this._autoplayHintActive && this.hintEl?.classList.contains('is-toast')) {
       this._autoplayHintActive = false;
@@ -805,8 +803,14 @@ export class Controls {
   }
 
   async _switchTrack(index) {
-    const track = await this.sound?.selectTrack(index);
-    if (track) this._showToast(`${this.sound.isPlaying ? '正在播放' : '已选曲目'}：${track.name}`);
+    const selected = this.sound?.tracks[index];
+    if (selected?.src && selected !== this.sound.currentTrack) this._showToast(`正在加载 ${selected.name}`);
+    try {
+      const track = await this.sound?.selectTrack(index);
+      if (track) this._showToast(`${this.sound.isPlaying ? '正在播放' : '已选曲目'}：${track.name}`);
+    } catch {
+      this._showToast('歌曲加载失败，可以重新选这首歌');
+    }
   }
 
   async _addMusic() {

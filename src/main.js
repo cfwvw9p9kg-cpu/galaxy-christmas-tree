@@ -3,6 +3,7 @@ import { HandController } from './interaction/HandController.js';
 import { Controls } from './ui/Controls.js';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
 import { SoundEngine } from './audio/SoundEngine.js';
+import { PUBLISHED_TRACKS } from './config/published-tracks.js';
 import { PhotoStore } from './storage/PhotoStore.js';
 import { readTreeShare, treeShareUrl } from './storage/TreeShare.js';
 
@@ -48,7 +49,7 @@ function showFatalError(msg) {
 }
 
 async function start() {
-  const sound = new SoundEngine({ deferStart: true });
+  const sound = new SoundEngine({ deferStart: true, publishedTracks: PUBLISHED_TRACKS });
   const tryUnlockAudio = (e) => {
     if (e.target?.closest?.('#btn-sound, #select-music')) return;
     sound.unlock({ fromGesture: true });
