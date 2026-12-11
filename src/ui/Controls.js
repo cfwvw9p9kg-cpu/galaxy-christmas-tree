@@ -1,6 +1,6 @@
 import { THEMES, THEME_ORDER } from '../config/themes.js';
-import { normalizeImageFile } from '../storage/PhotoStore.js';
-import { MAX_SHARE_PHOTOS, treeShareUrl } from '../storage/TreeShare.js';
+import { MAX_LOCAL_PHOTOS, normalizeImageFile } from '../storage/PhotoStore.js';
+import { treeShareUrl } from '../storage/TreeShare.js';
 import { TreeShareDialog } from './TreeShareDialog.js';
 import { BlessingFinale } from './BlessingFinale.js';
 import {
@@ -62,6 +62,7 @@ export class Controls {
     this.photoModal = document.getElementById('photo-modal');
     this.photoModalTitle = document.getElementById('photo-modal-title');
     this.photoModalStatus = document.getElementById('photo-modal-status');
+    this.photoImporting = false;
     this.btnPhotoClose = document.getElementById('btn-photo-close');
     this.btnPhotoUpload = document.getElementById('btn-photo-upload');
     this.btnPhotoClear = document.getElementById('btn-photo-clear');
@@ -565,18 +566,19 @@ export class Controls {
     if (this.photoModalTitle) {
       this.photoModalTitle.textContent = this.shared
         ? '星河照片挂件'
-        : `星河照片挂件（${count} / ${MAX_SHARE_PHOTOS}）`;
+        : `星河照片挂件（${count} / ${MAX_LOCAL_PHOTOS}）`;
     }
     if (!this.shared) {
       if (this.btnPhotoUpload) {
-        this.btnPhotoUpload.disabled = count >= MAX_SHARE_PHOTOS;
+        this.btnPhotoUpload.disabled = this.photoImporting || count >= MAX_LOCAL_PHOTOS;
       }
-      if (count >= MAX_SHARE_PHOTOS && !this.photoModalStatus?.textContent) {
+      if (this.btnPhotoClear) this.btnPhotoClear.disabled = this.photoImporting;
+      if (count >= MAX_LOCAL_PHOTOS && !this.photoModalStatus?.textContent) {
         this._setPhotoModalStatus(
-          `每位用户最多上传 ${MAX_SHARE_PHOTOS} 张照片，如需更换请先删除已有照片。`
+          `最多添加 ${MAX_LOCAL_PHOTOS} 张照片，如需更换请先删除已有照片。`
         );
       } else if (
-        count < MAX_SHARE_PHOTOS &&
+        count < MAX_LOCAL_PHOTOS &&
         this.photoModalStatus?.textContent?.includes('如需更换请先删除')
       ) {
         this._setPhotoModalStatus('');
@@ -598,8 +600,9 @@ export class Controls {
       card.title = '点击在 3D 场景中聚焦观赏';
 
       const img = document.createElement('img');
-      img.src = item.dataUrl;
       img.alt = '照片挂件';
+      img.loading = 'lazy';
+      img.src = item.dataUrl;
 
       const del = document.createElement('button');
       del.type = 'button';
@@ -932,44 +935,46 @@ export class Controls {
     this.photoInput?.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
       e.target.value = '';
-      if (!files.length) return;
-      const remaining = Math.max(0, MAX_SHARE_PHOTOS - this.experience.photoWall.items.length);
-      if (remaining <= 0) {
-        this._setPhotoModalStatus(
-          `每位用户最多上传 ${MAX_SHARE_PHOTOS} 张照片，请先删除部分照片后再上传。`
-        );
-        this.refreshPhotoUI();
-        return;
-      }
-      const accepted = files.slice(0, remaining);
-      const skipped = files.length - accepted.length;
-      let added = 0;
-      for (const file of accepted) {
-        if (this.experience.photoWall.items.length >= MAX_SHARE_PHOTOS) break;
-        try {
-          const normalized = await normalizeImageFile(file);
-          const item = {
-            id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            ...normalized,
-          };
-          await this.photoStore?.add(item);
-          this.experience.photoWall.addPhoto(item);
-          added++;
-        } catch (err) {
-          console.warn('Upload photo skipped:', err);
-        }
-      }
-      if (skipped > 0) {
-        this._setPhotoModalStatus(
-          `每位用户最多上传 ${MAX_SHARE_PHOTOS} 张照片，已添加前 ${added} 张（超出 ${skipped} 张未导入）。`
-        );
-      } else {
-        this._setPhotoModalStatus('');
-      }
-      if (!this.experience.photoWall.visible) {
-        this.experience.photoWall.setVisible(true);
-      }
+      if (!files.length || this.shared || this.photoImporting) return;
+      this.photoImporting = true;
+      this._setPhotoModalStatus('正在读取照片…');
       this.refreshPhotoUI();
+      try {
+        await this.storedPhotosReady;
+        const wall = this.experience.photoWall;
+        if (wall.items.length >= MAX_LOCAL_PHOTOS) {
+          this._setPhotoModalStatus(`最多添加 ${MAX_LOCAL_PHOTOS} 张照片，如需更换请先删除已有照片。`);
+          return;
+        }
+        let added = 0;
+        let failed = 0;
+        for (const [index, file] of files.entries()) {
+          if (wall.items.length >= MAX_LOCAL_PHOTOS) break;
+          this._setPhotoModalStatus(`正在读取照片 ${index + 1} / ${files.length}…`);
+          try {
+            const normalized = await normalizeImageFile(file);
+            const item = {
+              id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              ...normalized,
+            };
+            await this.photoStore?.add(item);
+            wall.addPhoto(item);
+            added++;
+          } catch (err) {
+            failed++;
+            console.warn('Upload photo skipped:', err);
+          }
+        }
+        const skipped = files.length - added - failed;
+        const messages = [`已添加 ${added} 张照片`];
+        if (skipped) messages.push(`${skipped} 张超出 ${MAX_LOCAL_PHOTOS} 张容量`);
+        if (failed) messages.push(`${failed} 张无法读取`);
+        this._setPhotoModalStatus(messages.join('，') + '。');
+        if (added && !wall.visible) wall.setVisible(true);
+      } finally {
+        this.photoImporting = false;
+        this.refreshPhotoUI();
+      }
     });
 
     this.btnPhotoClear?.addEventListener('click', async () => {

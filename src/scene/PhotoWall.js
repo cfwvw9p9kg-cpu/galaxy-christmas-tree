@@ -9,6 +9,8 @@ const smoothstep = (a, b, x) => {
 
 const TURN = Math.PI * 2;
 const FLIP_SECONDS = 1.20;
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const THUMBNAIL_SIZE = 384;
 
 /**
  * 3D 照片挂件墙：
@@ -177,7 +179,7 @@ export class PhotoWall {
       const side = Math.min(img.width, img.height);
       const sx = (img.width - side) * 0.5;
       const sy = (img.height - side) * 0.5;
-      const outSize = Math.min(768, Math.max(256, side));
+      const outSize = Math.min(THUMBNAIL_SIZE, side);
       const sq = document.createElement('canvas');
       sq.width = outSize;
       sq.height = outSize;
@@ -298,28 +300,29 @@ export class PhotoWall {
     const total = this.items.length;
     if (!total) return;
 
-    const rows = Math.ceil(Math.sqrt(total / 1.4));
-    let i = 0;
-    for (let row = 0; row < rows; row++) {
-      const remaining = total - i;
-      const columns = Math.ceil(remaining / (rows - row) + (remaining >= 13 ? 0.5 : 0));
-      const t = rows === 1 ? 0.44 : 0.20 + 0.52 * row / (rows - 1);
-      const [r0, , y0] = helixPoint(t);
-      const radius = r0 * 1.09 + 0.15;
-      for (let column = 0; column < columns; column++, i++) {
-        const item = this.items[i];
-        const offset = columns === 1 ? 0 : 1.08 * (2 * column / (columns - 1) - 1);
-        const angle = -Math.PI / 2 + offset + (row % 2 ? 0.12 : -0.12);
-        item.treeBase.set(radius * Math.cos(angle), y0, radius * Math.sin(angle));
-        item.treeRadius = radius;
-        item.treeHeight = (y0 - 0.5) / 9.2;
-
-        // 星云态继续使用完整的圆形画廊布局。
-        const sa = (i / total) * TURN + 0.4;
-        const sr = 6.8 + (i % 3) * 1.5;
-        const sy = 2.2 + ((i * 0.618) % 1) * 5.0;
-        item.scatterBase.set(sr * Math.cos(sa), sy, sr * Math.sin(sa));
+    const step = total <= 4 ? TURN / total : GOLDEN_ANGLE;
+    const firstAngle = -Math.PI / 2 + (total > 1 ? step * 0.28 : 0);
+    for (let i = 0; i < total; i++) {
+      const item = this.items[i];
+      let t = 0.44;
+      if (total > 4) {
+        // 沿锥面均匀取样，较宽的下层留给更多照片。
+        const fraction = (i + 0.5) / total;
+        t = 1 - Math.sqrt(THREE.MathUtils.lerp(0.85 ** 2, 0.20 ** 2, fraction));
+      } else if (total > 1) {
+        t = THREE.MathUtils.lerp(0.23, 0.75, i / (total - 1));
       }
+      const [r0, , y0] = helixPoint(t);
+      const radius = r0 * 1.03 + 0.10;
+      const angle = firstAngle + i * step;
+      item.treeBase.set(radius * Math.cos(angle), y0, radius * Math.sin(angle));
+      item.treeRadius = radius;
+      item.treeHeight = (y0 - 0.5) / 9.2;
+
+      const sa = (i / total) * TURN + 0.4;
+      const sr = 6.8 + (i % 3) * 1.5;
+      const sy = 2.2 + ((i * 0.618) % 1) * 5.0;
+      item.scatterBase.set(sr * Math.cos(sa), sy, sr * Math.sin(sa));
     }
   }
 
@@ -330,7 +333,7 @@ export class PhotoWall {
 
     for (const item of this.items) {
       if (this.items.length > 1 && item.id === excludeId) continue;
-      if (Number.isFinite(maxDist) && !item.cardGroup.visible) continue;
+      if (!item.cardGroup.visible) continue;
       item.cardGroup.getWorldPosition(this._worldPos);
       this._projVec.copy(this._worldPos).project(camera);
       // 过滤相机背面的点
@@ -341,7 +344,7 @@ export class PhotoWall {
         bestId = item.id;
       }
     }
-    return bestId || (Number.isFinite(maxDist) ? null : this.items[0].id);
+    return bestId;
   }
 
   focusFlipRemaining(photoId) {
@@ -430,8 +433,9 @@ export class PhotoWall {
           const dx = b.screenPos.x - a.screenPos.x;
           const dy = b.screenPos.y - a.screenPos.y;
           const gap = a.screenRadius + b.screenRadius + 0.026;
-          const distance = Math.hypot(dx, dy);
-          if (distance >= gap) continue;
+          const distanceSquared = dx * dx + dy * dy;
+          if (distanceSquared >= gap * gap) continue;
+          const distance = Math.sqrt(distanceSquared);
           const push = (gap - distance) * 0.5;
           const x = distance > 1e-6 ? dx / distance * push : push;
           const y = distance > 1e-6 ? dy / distance * push : 0;
@@ -486,11 +490,14 @@ export class PhotoWall {
     const tanHalfFov = Math.tan(fovRad * 0.5);
     let maxOpacity = 0;
     this._sortList.length = 0;
-    const countScale = clamp(Math.sqrt(14 / this.items.length), 0.76, 1);
+    const countScale = clamp(Math.sqrt(14 / this.items.length), 0.37, 1);
     const galleryScale = 1.20 * galleryIntro * Math.min(1, 0.80 + camera.aspect * 0.20) * countScale;
-    const treeScale = clamp(Math.sqrt(9 / this.items.length), 0.60, 1) * 1.12;
+    const treeScale = clamp(Math.sqrt(9 / this.items.length), 0.30, 1) * 1.12;
     const ornamentScale = THREE.MathUtils.lerp(treeScale, galleryScale, scatterReveal);
     const cameraRadius = Math.hypot(camera.position.x, camera.position.z) || 1;
+    // 少量照片始终可见。照片较密时淡出背面，避免遮住正面的挂件。
+    const rearOpacity = this.items.length <= 4 ? 0.62 : 0;
+    const showGalleryRims = scatterReveal > 0.01 && this.items.length <= 25;
     const moveSpeed = 1 - Math.exp(-dt * 5.5);
     const focusSpeed = 1 - Math.exp(-dt * 6.2);
     const opacitySpeed = 1 - Math.exp(-dt * 8);
@@ -511,7 +518,7 @@ export class PhotoWall {
       }
       const facing = (tx * camera.position.x + tz * camera.position.z) / (cameraRadius * item.treeRadius);
       const treeIntro = smoothstep(item.treeHeight - 0.055, item.treeHeight + 0.08, treeFront);
-      const frontOpacity = 0.58 + 0.42 * smoothstep(-0.23, 0.26, facing);
+      const frontOpacity = THREE.MathUtils.lerp(rearOpacity, 1, smoothstep(-0.06, 0.34, facing));
       item.treeReveal = showTreeOrnaments ? treeIntro * frontOpacity : 0;
     }
     if (scatterReveal > 0.01) this._spaceCards(camera, morph, ornamentScale, tanHalfFov);
@@ -565,7 +572,7 @@ export class PhotoWall {
       const visibleCard = item.currentOpacity > 0.004;
       item.cardGroup.visible = visibleCard;
       if (visibleCard) {
-        const showEdge = scatterReveal > 0.01 || item.flipTime < FLIP_SECONDS;
+        const showEdge = showGalleryRims || item.flipTime < FLIP_SECONDS;
         item.rim.visible = showEdge;
         item.back.visible = showEdge;
         item.photoMat.opacity = item.currentOpacity;

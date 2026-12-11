@@ -1,6 +1,7 @@
 const DB_NAME = 'GalaxyTreePhotosDB';
 const STORE_NAME = 'photos';
 const DB_VERSION = 1;
+export const MAX_LOCAL_PHOTOS = 100;
 
 /**
  * 将用户上传的任意图片文件统一规范化为 sRGB 像素的 JPEG DataURL，
