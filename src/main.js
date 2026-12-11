@@ -3,7 +3,7 @@ import { HandController } from './interaction/HandController.js';
 import { Controls } from './ui/Controls.js?v=share100';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
 import { SoundEngine } from './audio/SoundEngine.js';
-import { PUBLISHED_TRACKS } from './config/published-tracks.js';
+import { PUBLISHED_TRACKS } from './config/published-tracks.js?v=birthday';
 import { PhotoStore } from './storage/PhotoStore.js';
 import { readTreeShare } from './storage/TreeShare.js?v=share100';
 

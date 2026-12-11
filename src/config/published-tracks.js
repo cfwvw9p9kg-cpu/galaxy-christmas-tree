@@ -1,4 +1,5 @@
 export const PUBLISHED_TRACKS = [
+  ['8bite-happy-birthday', '8bite · happy birthday'],
   ['jay-chou-snow', '周杰伦 · 发如雪'],
   ['jay-chou-balloon', '周杰伦 · 告白气球'],
   ['g-dragon-untitled', 'G-DRAGON · Untitled, 2014'],
