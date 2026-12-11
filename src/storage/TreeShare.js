@@ -1,7 +1,7 @@
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../config/supabase.js';
 import { normalizeImageFile } from './PhotoStore.js';
 
-export const MAX_SHARE_PHOTOS = 25;
+export const MAX_SHARE_PHOTOS = 100;
 const IDENTITY_KEY = 'galaxy_tree_share_identity';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const key = /^[a-f0-9]{64}$/;
