@@ -5,6 +5,16 @@ const HEIGHT = 9.5;
 const BOTTOM = 0.88;
 const TURNS = 4.85;
 const BASE_R = 3.72;
+// Keep accents at every level. Sample the tree and its background separately.
+const FINE_DETAIL_LEVELS = [
+  { scale: 0.29, tree: 0.25, atmosphere: 0.035 },
+  { scale: 0.34, tree: 0.38, atmosphere: 0.08 },
+  { scale: 0.41, tree: 0.50, atmosphere: 0.12 },
+  { scale: 0.50, tree: 0.75, atmosphere: 0.22 },
+  { scale: 0.60, tree: 1.00, atmosphere: 0.45 },
+  { scale: 0.72, tree: 1.00, atmosphere: 0.70 },
+  { scale: 0.86, tree: 1.00, atmosphere: 1.00 },
+];
 const DIGIT_SAMPLES = 512;
 const DIGIT_PATHS = [
   'M -30 -42 C -13 -62 31 -57 28 -31 C 27 -15 12 -7 -7 -5 C 15 -8 37 1 35 24 C 32 53 -9 60 -33 41',
@@ -693,6 +703,7 @@ void main() {
 export class TreeParticles {
   constructor(initialTheme) {
     this.particleCount = 0;
+    this.detailLevels = null;
     this.group = new THREE.Group();
     this.geometry = new THREE.BufferGeometry();
 
@@ -820,7 +831,7 @@ export class TreeParticles {
     this.group.add(this.bigSnowPoints);
   }
 
-  rebuild(qualityScale, sizeBoost = 1.14) {
+  rebuild(qualityScale, sizeBoost = 1.14, adaptiveDetail = false) {
     const rng = new RNG(2026);
     const extra = new RNG(8202026);
     const positions = [];
@@ -1081,10 +1092,11 @@ export class TreeParticles {
       add(r * Math.cos(a), y, r * Math.sin(a), role, fade * extra.between(0.38, 0.82), 0.15, extra.between(0.085, 0.205), 14, extra.between(0.2, 0.65), extra);
     }
 
-    this.particleCount = positions.length / 3 + 1;
     this.uniforms.u_densityNormalizer.value = clamp(Math.pow(0.75 / qualityScale, 0.55), 0.75, 2.15);
     this.uniforms.u_sizeBoost.value = sizeBoost;
 
+    // Free the previous GPU buffers before replacing the attributes.
+    this.geometry.dispose();
     this.geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     this.geometry.setAttribute('aScatterPos', new THREE.Float32BufferAttribute(scatterPositions, 3));
     this.geometry.setAttribute('aColorSpec', new THREE.Float32BufferAttribute(colorSpecs, 3));
@@ -1092,9 +1104,55 @@ export class TreeParticles {
     this.geometry.setAttribute('aPhase', new THREE.Float32BufferAttribute(phases, 1));
     this.geometry.setAttribute('aKind', new THREE.Float32BufferAttribute(kinds, 1));
     this.geometry.setAttribute('aSpeed', new THREE.Float32BufferAttribute(speeds, 1));
+    this.detailLevels = null;
+    if (adaptiveDetail) {
+      this._indexFineDetail(kinds);
+    } else {
+      this.geometry.setIndex(null);
+    }
+    this.geometry.setDrawRange(0, kinds.length);
+    this.particleCount = kinds.length + 1;
     this.geometry.computeBoundingSphere();
 
     return this.particleCount;
+  }
+
+  _indexFineDetail(kinds) {
+    const tree = [];
+    const atmosphere = [];
+    const order = new Uint32Array(kinds.length);
+    let count = 0;
+    kinds.forEach((kind, index) => {
+      if (kind === 1 || kind === 2 || kind === 3 || kind === 8) tree.push(index);
+      else if (kind === 0 || kind === 4 || kind === 13 || kind === 14) atmosphere.push(index);
+      else order[count++] = index;
+    });
+    const rng = new RNG(9035);
+    for (const layer of [tree, atmosphere]) {
+      for (let i = layer.length - 1; i > 0; i--) {
+        const j = rng.int(i + 1);
+        [layer[i], layer[j]] = [layer[j], layer[i]];
+      }
+    }
+    let treeCount = 0;
+    let atmosphereCount = 0;
+    this.detailLevels = FINE_DETAIL_LEVELS.map(level => {
+      const treeLimit = Math.ceil(tree.length * level.tree);
+      const atmosphereLimit = Math.ceil(atmosphere.length * level.atmosphere);
+      while (treeCount < treeLimit) order[count++] = tree[treeCount++];
+      while (atmosphereCount < atmosphereLimit) order[count++] = atmosphere[atmosphereCount++];
+      return { scale: level.scale, count };
+    });
+    this.geometry.setIndex(new THREE.BufferAttribute(order, 1));
+  }
+
+  setDetailForScale(scale) {
+    if (!this.detailLevels) return;
+    let index = this.detailLevels.length - 1;
+    while (index > 0 && scale < this.detailLevels[index].scale) index--;
+    const level = this.detailLevels[index];
+    this.geometry.setDrawRange(0, level.count);
+    this.particleCount = level.count + 1;
   }
 
   triggerPulse(worldPos) {

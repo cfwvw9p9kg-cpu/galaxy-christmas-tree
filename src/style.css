@@ -292,11 +292,6 @@ select::picker-icon {
   display: none;
 }
 
-#select-music {
-  max-width: 11rem;
-  text-overflow: ellipsis;
-}
-
 .tool-btn:hover,
 select:hover {
   background: rgba(255, 235, 214, 0.12);
@@ -751,7 +746,6 @@ select:focus-visible,
   .divider,
   .status,
   .brand-mark,
-  body.shared-mode #make-own-tree,
   body.shared-mode #btn-reset {
     display: none !important;
   }
@@ -963,6 +957,20 @@ body.landscape-rotated .tree-share-dialog {
 
 .tree-share-dialog::backdrop {
   background: rgba(5, 3, 9, 0.68);
+}
+
+#music-list {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  max-height: calc(66 * var(--view-h));
+  overflow-y: auto;
+}
+
+#music-list .tool-btn {
+  min-height: 44px;
+  text-align: left;
+  white-space: normal;
 }
 
 #tree-share-content {

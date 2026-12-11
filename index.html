@@ -54,15 +54,14 @@
       <span id="photo-badge" class="photo-badge hidden">0</span>
     </button>
     <button id="btn-blessing" class="tool-btn" title="编辑开场结束后的祝福文字" aria-label="编辑祝福文字">祝福</button>
-    <a id="make-own-tree" class="tool-btn hidden">制作我的圣诞树</a>
 
     <button id="btn-reset" class="tool-btn" title="重置视角 (R)" aria-label="重置相机视角">重置</button>
     <button id="btn-toolbar-landscape" class="tool-btn" type="button" hidden>横屏</button>
     <button id="btn-full" class="tool-btn" type="button" title="切换全屏 (F)" aria-label="切换全屏">全屏</button>
-    <select id="select-music" aria-label="选择背景音乐" title="选择背景音乐 (N)"></select>
+    <button id="btn-music-choose" class="tool-btn" type="button" aria-haspopup="dialog" aria-controls="music-dialog" title="选择背景音乐 (N)">选歌</button>
     <button id="btn-music-add" class="tool-btn" type="button">添加音乐</button>
     <input id="music-input" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" hidden>
-    <a class="tool-btn" href="https://github.com/zwxll/galaxy-christmas-tree" target="_blank" rel="noopener noreferrer" title="原作 zwxll · 抖音 Vvxxx1223">原作</a>
+    <a id="link-original" class="tool-btn" href="https://github.com/zwxll/galaxy-christmas-tree" target="_blank" rel="noopener noreferrer" title="原作 zwxll · 抖音 Vvxxx1223">原作</a>
     <button id="btn-toolbar-hide" class="tool-btn" title="隐藏控制栏 (H)" aria-label="收起设置">收起</button>
     <div id="status" class="status">正在点亮星河…</div>
   </div>
@@ -165,6 +164,16 @@
       <p class="photo-modal-tip">已添加的照片会挂在圣诞树上。点击照片放大，再点画布放回。张掌切换到星云画廊后，也可以捏合查看。</p>
     </div>
   </div>
+
+  <dialog id="music-dialog" class="tree-share-dialog" aria-labelledby="music-dialog-title">
+    <div class="photo-modal-header">
+      <strong id="music-dialog-title">选择背景音乐</strong>
+      <form method="dialog">
+        <button class="tool-btn" type="submit">关闭</button>
+      </form>
+    </div>
+    <div id="music-list"></div>
+  </dialog>
 
   <dialog id="tree-share-dialog" class="tree-share-dialog" aria-labelledby="tree-share-title">
     <div class="photo-modal-header">

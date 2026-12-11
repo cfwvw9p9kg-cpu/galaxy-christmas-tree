@@ -1,6 +1,5 @@
 import { THEMES, THEME_ORDER } from '../config/themes.js';
 import { MAX_LOCAL_PHOTOS, normalizeImageFile } from '../storage/PhotoStore.js';
-import { treeShareUrl } from '../storage/TreeShare.js';
 import { TreeShareDialog } from './TreeShareDialog.js';
 import { BlessingFinale } from './BlessingFinale.js';
 import {
@@ -53,7 +52,9 @@ export class Controls {
     this.btnToolbarHide = document.getElementById('btn-toolbar-hide');
     this.btnToolbarShow = document.getElementById('btn-toolbar-show');
     this.btnSound = document.getElementById('btn-sound');
-    this.selectMusic = document.getElementById('select-music');
+    this.btnMusicChoose = document.getElementById('btn-music-choose');
+    this.musicDialog = document.getElementById('music-dialog');
+    this.musicList = document.getElementById('music-list');
     this.btnMusicAdd = document.getElementById('btn-music-add');
     this.musicInput = document.getElementById('music-input');
     this.toolbarHidden = false;
@@ -128,13 +129,12 @@ export class Controls {
       this.experience.setTheme(sharedTree.themeId);
       this.applyThemeUI(this.experience.themeId);
       this.btnBlessing.classList.add('hidden');
+      this.btnMusicAdd.classList.add('hidden');
+      document.getElementById('link-original').classList.add('hidden');
       this.greetingEl.removeAttribute('title');
       this.greetingEl.removeAttribute('aria-label');
       this.poetryLetter.removeAttribute('title');
       document.getElementById('photo-edit-actions').classList.add('hidden');
-      const makeTree = document.getElementById('make-own-tree');
-      makeTree.href = treeShareUrl();
-      makeTree.classList.remove('hidden');
       for (const photo of sharedTree.photos) {
         this.experience.photoWall.addPhoto({ id: photo.id, dataUrl: photo.url });
       }
@@ -589,7 +589,7 @@ export class Controls {
     if (!count) {
       const empty = document.createElement('div');
       empty.className = 'photo-empty';
-      empty.textContent = '暂无挂件照片，点击「上传照片」即可添加到圣诞树。';
+      empty.textContent = this.shared ? '这份分享没有照片挂件。' : '暂无挂件照片，点击「上传照片」即可添加到圣诞树。';
       this.photoGrid.appendChild(empty);
       return;
     }
@@ -794,17 +794,29 @@ export class Controls {
       this.hintEl.classList.remove('is-toast');
       this._updateHintText?.();
     }
-    if (this.selectMusic && this.sound) {
-      for (let index = this.selectMusic.options.length; index < this.sound.tracks.length; index++) {
-        this.selectMusic.add(new Option(this.sound.tracks[index].name, String(index)));
+    if (this.musicList && this.sound) {
+      for (let index = this.musicList.children.length; index < this.sound.tracks.length; index++) {
+        const button = document.createElement('button');
+        button.className = 'tool-btn';
+        button.type = 'button';
+        button.textContent = this.sound.tracks[index].name;
+        button.addEventListener('click', () => {
+          this._switchTrack(index);
+          this.musicDialog.close();
+        });
+        this.musicList.append(button);
       }
-      this.selectMusic.selectedIndex = this.sound.currentTrackIdx;
+      for (const [index, button] of Array.from(this.musicList.children).entries()) {
+        const selected = index === this.sound.currentTrackIdx;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      }
     }
   }
 
   async _switchTrack(index) {
     const selected = this.sound?.tracks[index];
-    if (selected?.src && selected !== this.sound.currentTrack) this._showToast(`正在加载 ${selected.name}`);
+    if (selected?.src) this._showToast(`正在加载 ${selected.name}`);
     try {
       const track = await this.sound?.selectTrack(index);
       if (track) this._showToast(`${this.sound.isPlaying ? '正在播放' : '已选曲目'}：${track.name}`);
@@ -1004,7 +1016,7 @@ export class Controls {
     this.btnToolbarHide?.addEventListener('click', () => this.setToolbarHidden(true));
     this.btnToolbarShow?.addEventListener('click', () => this.setToolbarHidden(false));
     this.btnSound?.addEventListener('click', () => this.sound?.toggle());
-    this.selectMusic?.addEventListener('change', () => this._switchTrack(this.selectMusic.selectedIndex));
+    this.btnMusicChoose?.addEventListener('click', () => this.musicDialog.showModal());
     this.btnMusicAdd?.addEventListener('click', () => this.musicInput?.click());
     this.musicInput?.addEventListener('change', () => this._addMusic());
 
@@ -1021,7 +1033,7 @@ export class Controls {
     });
 
     document.addEventListener('keydown', (e) => {
-      if (this.editingGreeting || document.getElementById('tree-share-dialog').open) return;
+      if (this.editingGreeting || this.musicDialog?.open || document.getElementById('tree-share-dialog').open) return;
       if (e.key === 'Escape') {
         if (this.blessingModal && !this.blessingModal.classList.contains('hidden')) {
           this.closeBlessingModal();
@@ -1081,14 +1093,9 @@ export class Controls {
         this.setToolbarHidden(!this.toolbarHidden);
       } else if (k === 'm') {
         this.sound?.toggle();
-      } else if (k === 'n' && this.selectMusic) {
+      } else if (k === 'n' && this.musicDialog) {
         if (this.toolbarHidden) this.setToolbarHidden(false);
-        this.selectMusic.focus();
-        try {
-          this.selectMusic.showPicker?.();
-        } catch {
-          // 浏览器无法打开选择器时，仍可用键盘操作已聚焦的控件。
-        }
+        this.musicDialog.showModal();
       }
     });
   }

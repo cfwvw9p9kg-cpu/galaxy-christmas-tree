@@ -10,6 +10,7 @@ const FIREWORK_SAMPLE_FILES = {
 };
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const PUBLISHED_VOLUME = 0.85 * 0.9;
 const IOS_SILENT_WAV =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAAAA';
 
@@ -32,7 +33,7 @@ export class SoundEngine {
     this.noteStep = 0;
     this.musicTimer = 0;
     this.musicSource = null;
-    this.publishedTrackBuffer = null;
+    this.publishedAudio = null;
     this.trackLoad = null;
     this.musicOffset = 0;
     this.musicStartedAt = 0;
@@ -60,11 +61,13 @@ export class SoundEngine {
   }
 
   get isPlaying() {
+    if (!this.enabled || this.suspendedByPage) return false;
+    if (this.currentTrack.src) {
+      return Boolean(this.publishedAudio && !this.publishedAudio.paused && !this.trackLoad);
+    }
     return Boolean(
-      this.enabled &&
       this.ctx &&
       this.ctx.state === 'running' &&
-      !this.suspendedByPage &&
       (this.musicTimer || this.musicSource)
     );
   }
@@ -251,6 +254,7 @@ export class SoundEngine {
   }
 
   _duckMusic(durationSec = 2.4) {
+    if (this.publishedAudio) this.publishedAudio.volume = 0.85 * 0.48;
     if (this.ctx && this.musicGain) {
       const now = this.ctx.currentTime;
       this.musicGain.gain.cancelScheduledValues(now);
@@ -260,6 +264,7 @@ export class SoundEngine {
 
     globalThis.clearTimeout(this._duckRestoreTimer);
     this._duckRestoreTimer = globalThis.setTimeout(() => {
+      if (this.publishedAudio) this.publishedAudio.volume = PUBLISHED_VOLUME;
       if (!this.ctx || !this.musicGain) return;
       const t = this.ctx.currentTime;
       this.musicGain.gain.cancelScheduledValues(t);
@@ -359,12 +364,12 @@ export class SoundEngine {
   }
 
   startMusicPlayback() {
+    const track = this.currentTrack;
+    if (track.src) return;
     this.stopMusicPlayback();
     if (!this.enabled || !this.readyToPlay || this.suspendedByPage || !this.ctx || this.ctx.state !== 'running') return;
 
-    const track = this.currentTrack;
-    const buffer = track.src ? this.publishedTrackBuffer : track.buffer;
-    if (track.src && !buffer) return;
+    const buffer = track.buffer;
     if (buffer) {
       const source = this.ctx.createBufferSource();
       source.buffer = buffer;
@@ -402,6 +407,8 @@ export class SoundEngine {
   }
 
   stopMusicPlayback() {
+    this.trackLoad = null;
+    this.publishedAudio?.pause();
     if (this.musicSource) {
       const elapsed = this.ctx.currentTime - this.musicStartedAt;
       this.musicOffset = (this.musicOffset + elapsed) % this.musicSource.buffer.duration;
@@ -553,6 +560,9 @@ export class SoundEngine {
     }
 
     this._configureAudioSession();
+    const playback = this.readyToPlay && this.currentTrack.src && !this.trackLoad
+      ? this._playPublishedTrack(this.currentTrack).catch(() => null)
+      : null;
     const ctx = this.ensureAudio();
     if (isIOS && fromGesture && ctx && ctx.state !== 'running') {
       this._primeIOSAudio(ctx);
@@ -565,7 +575,8 @@ export class SoundEngine {
       }
     }
     if (!this.enabled || this.suspendedByPage) return false;
-    if (this.readyToPlay && ctx?.state === 'running' && !this.isPlaying) {
+    if (playback) await playback;
+    if (!this.currentTrack.src && this.readyToPlay && ctx?.state === 'running' && !this.isPlaying) {
       this.startMusicPlayback();
     }
     this._emitChange();
@@ -585,31 +596,34 @@ export class SoundEngine {
     return this.selectTrack((this.currentTrackIdx + 1) % this.tracks.length);
   }
 
-  async _loadPublishedTrack(track) {
-    const load = new AbortController();
+  async _playPublishedTrack(track) {
+    if (!this.enabled || this.suspendedByPage) return null;
+    const load = {};
     this.trackLoad = load;
     try {
-      const ctx = this.ensureAudio();
-      if (!ctx) throw new Error('Web Audio is unavailable');
-      // Resume during the selection gesture, before waiting for the download.
-      this.unlock({ fromGesture: true }).catch(() => {});
-      const response = await globalThis.fetch(track.src, { signal: load.signal });
-      if (!response.ok) throw new Error('Could not load the selected track');
-      const bytes = await response.arrayBuffer();
+      if (!this.publishedAudio) {
+        const audio = new globalThis.Audio();
+        audio.loop = true;
+        audio.preload = 'none';
+        audio.volume = PUBLISHED_VOLUME;
+        audio.addEventListener('pause', () => this._emitChange());
+        audio.addEventListener('error', () => this._emitChange());
+        this.publishedAudio = audio;
+      }
+      const audio = this.publishedAudio;
+      if (audio.src !== track.src || audio.error) audio.src = track.src;
+      // Invoke play in the button's click handler, before any asynchronous work.
+      const playback = audio.play();
+      this._emitChange();
+      await playback;
       if (this.trackLoad !== load) return null;
-      const buffer = await decodeAudioCompat(ctx, bytes);
-      if (this.trackLoad !== load) return null;
-      if (!(buffer.duration > 0)) throw new Error('Audio file is empty');
-      this.publishedTrackBuffer = buffer;
       this.trackLoad = null;
-      if (!this.isPlaying) this.startMusicPlayback();
+      this._scheduleFireworkPreload();
       this._emitChange();
       return track;
     } catch (error) {
       if (this.trackLoad !== load) return null;
       this.trackLoad = null;
-      this.currentTrackIdx = 0;
-      this.startMusicPlayback();
       this._emitChange();
       throw error;
     }
@@ -620,17 +634,20 @@ export class SoundEngine {
     if (!Number.isInteger(index) || !track) return null;
     if (index === this.currentTrackIdx && this.trackLoad) return null;
     if (index !== this.currentTrackIdx) {
-      this.trackLoad?.abort();
-      this.trackLoad = null;
       this.stopMusicPlayback();
-      this.publishedTrackBuffer = null;
+      if (this.publishedAudio && this.currentTrack.src) this.publishedAudio.currentTime = 0;
       this.currentTrackIdx = index;
       this.noteStep = 0;
       this.musicOffset = 0;
     }
     this.enabled = true;
     this.readyToPlay = true;
-    if (track.src && !this.publishedTrackBuffer) return this._loadPublishedTrack(track);
+    if (track.src) {
+      this._configureAudioSession();
+      const playback = this._playPublishedTrack(track);
+      this.unlock({ fromGesture: true }).catch(() => {});
+      return playback;
+    }
     await this.unlock({ fromGesture: true });
     return index === this.currentTrackIdx ? track : null;
   }
@@ -664,24 +681,18 @@ export class SoundEngine {
     }
 
     if (this.enabled) {
-      this._configureAudioSession();
-      if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed' && typeof this.ctx.resume === 'function') {
-        try {
-          await this.ctx.resume();
-        } catch {}
-      }
-      if (this.readyToPlay && this.ctx?.state === 'running' && !this.isPlaying) {
-        this.startMusicPlayback();
-      }
+      await this.unlock({ fromGesture: false });
     }
     this._emitChange();
   }
 
   dispose() {
-    this.trackLoad?.abort();
-    this.trackLoad = null;
     this.stopMusicPlayback();
-    this.publishedTrackBuffer = null;
+    if (this.publishedAudio) {
+      this.publishedAudio.removeAttribute('src');
+      this.publishedAudio.load();
+      this.publishedAudio = null;
+    }
     this._iosHtmlAudio = null;
     globalThis.clearTimeout(this._preloadTimer);
     this._preloadTimer = 0;

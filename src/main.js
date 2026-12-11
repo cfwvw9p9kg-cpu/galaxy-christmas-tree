@@ -5,7 +5,7 @@ import { setupMobileLandscape } from './ui/MobileLandscape.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { PUBLISHED_TRACKS } from './config/published-tracks.js';
 import { PhotoStore } from './storage/PhotoStore.js';
-import { readTreeShare, treeShareUrl } from './storage/TreeShare.js';
+import { readTreeShare } from './storage/TreeShare.js';
 
 const canvas = document.getElementById('scene');
 const errorOverlay = document.getElementById('webgl-error');
@@ -19,39 +19,33 @@ function showFatalError(msg) {
   errorOverlay.classList.remove('hidden');
   if (sharedId === null) return;
 
-  const fallback = document.getElementById('share-fallback');
-  fallback.classList.remove('hidden');
-  const makeTree = document.createElement('a');
-  makeTree.href = treeShareUrl();
-  makeTree.className = 'tool-btn';
-  makeTree.textContent = '制作我的圣诞树';
   errorTitle.textContent = sharedTree?.greeting || '无法打开圣诞树分享';
-  fallback.replaceChildren();
-  if (sharedTree) {
-    const blessing = document.createElement('p');
-    blessing.textContent = [sharedTree.blessing?.to, ...(sharedTree.blessing?.lines || [])].filter(Boolean).join('\n');
-    const grid = document.createElement('div');
-    grid.className = 'photo-grid';
-    for (const photo of sharedTree.photos) {
-      const original = document.createElement('a');
-      original.className = 'photo-thumb-card';
-      original.href = photo.url;
-      const img = document.createElement('img');
-      img.src = photo.url;
-      img.alt = '查看分享照片';
-      img.loading = 'lazy';
-      original.append(img);
-      grid.append(original);
-    }
-    fallback.append(blessing, grid);
+  if (!sharedTree) return;
+
+  const fallback = document.getElementById('share-fallback');
+  const blessing = document.createElement('p');
+  blessing.textContent = [sharedTree.blessing?.to, ...(sharedTree.blessing?.lines || [])].filter(Boolean).join('\n');
+  const grid = document.createElement('div');
+  grid.className = 'photo-grid';
+  for (const photo of sharedTree.photos) {
+    const original = document.createElement('a');
+    original.className = 'photo-thumb-card';
+    original.href = photo.url;
+    const img = document.createElement('img');
+    img.src = photo.url;
+    img.alt = '查看分享照片';
+    img.loading = 'lazy';
+    original.append(img);
+    grid.append(original);
   }
-  fallback.append(makeTree);
+  fallback.replaceChildren(blessing, grid);
+  fallback.classList.remove('hidden');
 }
 
 async function start() {
   const sound = new SoundEngine({ deferStart: true, publishedTracks: PUBLISHED_TRACKS });
   const tryUnlockAudio = (e) => {
-    if (e.target?.closest?.('#btn-sound, #select-music')) return;
+    if (sound.currentTrack.src || e.target?.closest?.('#btn-sound, #btn-music-choose, #music-dialog')) return;
     sound.unlock({ fromGesture: true });
   };
   for (const evt of ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'keydown']) {

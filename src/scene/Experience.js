@@ -23,11 +23,21 @@ void main() {
 const EXTRACT_FS = /* glsl */ `
 uniform sampler2D u_scene;
 uniform float u_threshold;
+uniform vec2 u_sampleOffset;
 varying vec2 vUv;
 
+vec3 highlight(vec2 uv) {
+  return max(texture2D(u_scene, uv).rgb - vec3(u_threshold), vec3(0.0));
+}
+
 void main() {
-  vec3 c = texture2D(u_scene, vUv).rgb;
-  gl_FragColor = vec4(max(c - vec3(u_threshold), vec3(0.0)), 1.0);
+  vec3 c = highlight(vUv);
+  if (u_sampleOffset.x > 0.0) {
+    vec2 d = u_sampleOffset;
+    c = 0.24 * c + 0.19 * (highlight(vUv + d) + highlight(vUv - d)
+      + highlight(vUv + vec2(d.x, -d.y)) + highlight(vUv + vec2(-d.x, d.y)));
+  }
+  gl_FragColor = vec4(c, 1.0);
 }
 `;
 
@@ -244,6 +254,7 @@ export class Experience {
     this.extractMat = new THREE.ShaderMaterial({
       uniforms: {
         u_scene: { value: null },
+        u_sampleOffset: { value: new THREE.Vector2() },
         u_threshold: { value: 0.56 },
       },
       vertexShader: QUAD_VS,
@@ -303,7 +314,7 @@ export class Experience {
     });
   }
 
-  _rebuildTargets(w, h) {
+  _rebuildTargets(w, h, bloomShift, blurBloom) {
     this.mainTarget?.dispose();
     this.bloomA?.dispose();
     this.bloomB?.dispose();
@@ -314,8 +325,12 @@ export class Experience {
       Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
 
     this.mainTarget = this._makeRenderTarget(w, h, supportsHalf);
-    this.bloomA = this._makeRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), supportsHalf);
-    this.bloomB = this._makeRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), supportsHalf);
+    this.bloomA = this._makeRenderTarget(Math.max(1, w >> bloomShift), Math.max(1, h >> bloomShift), supportsHalf);
+    this.bloomB = blurBloom ? this._makeRenderTarget(this.bloomA.width, this.bloomA.height, supportsHalf) : null;
+    this.extractMat.uniforms.u_sampleOffset.value.set(
+      blurBloom ? 0 : 1.4 / this.bloomA.width,
+      blurBloom ? 0 : 1.4 / this.bloomA.height,
+    );
     this.bloomReady = true;
   }
 
@@ -337,7 +352,7 @@ export class Experience {
     this.fpsWindowStart = performance.now();
     const scale = this.mobile ? preset.scaleMobile : preset.scaleDesktop;
     const t0 = performance.now();
-    const count = this.treeParticles.rebuild(scale, preset.sizeBoost);
+    const count = this.treeParticles.rebuild(scale, preset.sizeBoost, preset.id === 'high');
     const ms = Math.round(performance.now() - t0);
     this._resize();
     this.onStatus({
@@ -830,7 +845,11 @@ export class Experience {
       maxDim = Math.min(maxDim, this.mobile ? 760 : 1280);
     }
 
-    const scale = Math.min(dpr, maxDim / Math.max(cssW, cssH)) * this.adaptiveResolution.scale;
+    const adaptiveScale = this.adaptiveResolution.scale;
+    const bloomShift = this.quality === 'high' && adaptiveScale <= 0.60 ? 3 : 2;
+    const blurBloom = this.quality !== 'high' || adaptiveScale > 0.41;
+    this.treeParticles.setDetailForScale(adaptiveScale);
+    const scale = Math.min(dpr, maxDim / Math.max(cssW, cssH)) * adaptiveScale;
     const w = Math.max(1, Math.round(cssW * scale));
     const h = Math.max(1, Math.round(cssH * scale));
 
@@ -847,12 +866,13 @@ export class Experience {
       this.compositeMat.uniforms.u_aspect.value = aspect;
     }
 
-    if (w === this.renderW && h === this.renderH) return;
+    if (w === this.renderW && h === this.renderH && bloomShift === this.bloomShift && blurBloom === Boolean(this.bloomB)) return;
     this.renderW = w;
     this.renderH = h;
+    this.bloomShift = bloomShift;
 
     this.renderer.setSize(w, h, false);
-    this._rebuildTargets(w, h);
+    this._rebuildTargets(w, h, bloomShift, blurBloom);
   }
 
   _renderFrame(drawPhotoFireworks = true) {
@@ -866,12 +886,14 @@ export class Experience {
     this.renderer.render(this.scene, this.camera);
 
     if (this.bloomReady) {
-      // 2. 高亮提取 -> bloomA (1/4 分辨率)
+      // 2. 高亮提取 -> 降采样后的 bloomA
       this.extractMat.uniforms.u_scene.value = this.mainTarget.texture;
       this.quadMesh.material = this.extractMat;
       this.renderer.setRenderTarget(this.bloomA);
       this.renderer.render(this.postScene, this.postCamera);
+    }
 
+    if (this.bloomB) {
       // 3. 水平 5-tap 高斯模糊 -> bloomB
       this.blurMat.uniforms.u_tex.value = this.bloomA.texture;
       this.blurMat.uniforms.u_step.value.set(1.0 / this.bloomA.width, 0);
@@ -1090,8 +1112,9 @@ export class Experience {
         this.currentFps = Math.round((this.fpsFrames * 1000) / fpsElapsed);
         this.fpsFrames = 0;
         this.fpsWindowStart = now;
-        const minScale = QUALITY_PRESETS[this.quality].adaptiveMinScale;
-        if (minScale && this.adaptiveResolution.sample(this.currentFps, minScale)) {
+        const preset = QUALITY_PRESETS[this.quality];
+        if (preset.adaptiveMinScale &&
+            this.adaptiveResolution.sample(this.currentFps, preset.adaptiveMinScale, preset.adaptiveTargetFps)) {
           this._resize();
         }
         this._emitStatus();
