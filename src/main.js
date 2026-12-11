@@ -1,11 +1,11 @@
 import { Experience } from './scene/Experience.js';
 import { HandController } from './interaction/HandController.js';
-import { Controls } from './ui/Controls.js';
+import { Controls } from './ui/Controls.js?v=share100';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { PUBLISHED_TRACKS } from './config/published-tracks.js';
 import { PhotoStore } from './storage/PhotoStore.js';
-import { readTreeShare } from './storage/TreeShare.js';
+import { readTreeShare } from './storage/TreeShare.js?v=share100';
 
 const canvas = document.getElementById('scene');
 const errorOverlay = document.getElementById('webgl-error');

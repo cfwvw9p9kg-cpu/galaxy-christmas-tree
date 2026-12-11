@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../config/supabase.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../config/supabase.js?v=share100';
 import { normalizeImageFile } from './PhotoStore.js';
 
 export const MAX_SHARE_PHOTOS = 100;

@@ -1,6 +1,6 @@
 import { THEMES, THEME_ORDER } from '../config/themes.js';
 import { MAX_LOCAL_PHOTOS, normalizeImageFile } from '../storage/PhotoStore.js';
-import { TreeShareDialog } from './TreeShareDialog.js';
+import { TreeShareDialog } from './TreeShareDialog.js?v=share100';
 import { BlessingFinale } from './BlessingFinale.js';
 import {
   getFullscreenElement,
