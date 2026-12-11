@@ -961,16 +961,25 @@ body.landscape-rotated .tree-share-dialog {
 
 #music-list {
   display: grid;
-  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   margin-top: 8px;
-  max-height: calc(66 * var(--view-h));
+  max-height: min(384px, calc(62 * var(--view-h)));
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 #music-list .tool-btn {
-  min-height: 44px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-bottom-color: rgba(255, 232, 204, 0.16);
+  border-radius: 0;
   text-align: left;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 #tree-share-content {
