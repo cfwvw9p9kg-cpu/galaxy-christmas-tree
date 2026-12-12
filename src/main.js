@@ -2,8 +2,8 @@ import { Experience } from './scene/Experience.js';
 import { HandController } from './interaction/HandController.js';
 import { Controls } from './ui/Controls.js?v=share100';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
-import { SoundEngine } from './audio/SoundEngine.js';
-import { PUBLISHED_TRACKS } from './config/published-tracks.js?v=birthday';
+import { SoundEngine } from './audio/SoundEngine.js?v=first-snow-autoplay';
+import { PUBLISHED_TRACKS } from './config/published-tracks.js?v=first-snow';
 import { PhotoStore } from './storage/PhotoStore.js';
 import { readTreeShare } from './storage/TreeShare.js?v=share100';
 
@@ -43,15 +43,23 @@ function showFatalError(msg) {
 }
 
 async function start() {
-  const sound = new SoundEngine({ deferStart: true, publishedTracks: PUBLISHED_TRACKS });
+  const sound = new SoundEngine({
+    deferStart: true,
+    publishedTracks: PUBLISHED_TRACKS,
+    initialTrack: PUBLISHED_TRACKS[0],
+  });
+  void sound.tryAutoplay();
   const tryUnlockAudio = (e) => {
-    if (sound.currentTrack.src || e.target?.closest?.('#btn-sound, #btn-music-choose, #music-dialog')) return;
+    if (e.target?.closest?.('#btn-sound, #btn-music-choose, #music-dialog')) return;
     sound.unlock({ fromGesture: true });
   };
   for (const evt of ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'keydown']) {
     window.addEventListener(evt, tryUnlockAudio, { capture: true, passive: true });
   }
-  const unlockInWeChat = () => sound.unlock({ fromGesture: true });
+  const unlockInWeChat = () => {
+    void sound.tryAutoplay();
+    void sound.unlock({ fromGesture: true });
+  };
   if (typeof window.WeixinJSBridge?.invoke === 'function') {
     window.WeixinJSBridge.invoke('getNetworkType', {}, unlockInWeChat);
   } else {

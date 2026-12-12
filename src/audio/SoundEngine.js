@@ -29,7 +29,7 @@ export class SoundEngine {
     this.enabled = true;
     this.readyToPlay = !options.deferStart;
     this.tracks = [...CHRISTMAS_TRACKS, ...(options.publishedTracks ?? [])];
-    this.currentTrackIdx = 0;
+    this.currentTrackIdx = Math.max(0, this.tracks.indexOf(options.initialTrack));
     this.noteStep = 0;
     this.musicTimer = 0;
     this.musicSource = null;
@@ -552,7 +552,7 @@ export class SoundEngine {
 
   async unlock({ fromGesture = true } = {}) {
     if (!this.enabled || this.suspendedByPage) return false;
-    if (this.isPlaying) return true;
+    if (this.isPlaying && this.ctx?.state === 'running') return true;
 
     const isIOS = this._isIOS();
     if (isIOS && !fromGesture && !this.ctx) {
@@ -560,7 +560,7 @@ export class SoundEngine {
     }
 
     this._configureAudioSession();
-    const playback = this.readyToPlay && this.currentTrack.src && !this.trackLoad
+    const playback = this.readyToPlay && this.currentTrack.src && !this.trackLoad && !this.isPlaying
       ? this._playPublishedTrack(this.currentTrack).catch(() => null)
       : null;
     const ctx = this.ensureAudio();
@@ -594,6 +594,18 @@ export class SoundEngine {
 
   nextTrack() {
     return this.selectTrack((this.currentTrackIdx + 1) % this.tracks.length);
+  }
+
+  async tryAutoplay() {
+    const track = this.currentTrack;
+    if (!track.src || !this.isPendingUnlock || this.trackLoad) return false;
+    this._configureAudioSession();
+    try {
+      await this._playPublishedTrack(track);
+      return this.isPlaying;
+    } catch {
+      return false;
+    }
   }
 
   async _playPublishedTrack(track) {
