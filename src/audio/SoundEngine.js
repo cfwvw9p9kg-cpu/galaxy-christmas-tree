@@ -561,6 +561,7 @@ export class SoundEngine {
 
   async unlock({ fromGesture = true } = {}) {
     if (!this.enabled || this.suspendedByPage) return false;
+    if (fromGesture && this.currentTrack.src) this.readyToPlay = true;
     if (this.isPlaying && this.ctx?.state === 'running') return true;
 
     const isIOS = this._isIOS();
@@ -569,7 +570,8 @@ export class SoundEngine {
     }
 
     this._configureAudioSession();
-    const playback = this.readyToPlay && this.currentTrack.src && !this.trackLoad && !this.isPlaying
+    const playback = this.readyToPlay && this.currentTrack.src && !this.isPlaying &&
+        (fromGesture || !this.trackLoad)
       ? this._playPublishedTrack(this.currentTrack).catch(() => null)
       : null;
     const ctx = this.ensureAudio();
@@ -627,6 +629,7 @@ export class SoundEngine {
         audio.loop = true;
         audio.preload = 'auto';
         audio.setAttribute('playsinline', '');
+        audio.hidden = true;
         audio.volume = PUBLISHED_VOLUME;
         audio.addEventListener('playing', () => {
           this.audioWasPlaying = true;
@@ -636,6 +639,7 @@ export class SoundEngine {
         });
         audio.addEventListener('pause', () => this._emitChange());
         audio.addEventListener('error', () => this._emitChange());
+        globalThis.document?.body?.append(audio);
         this.publishedAudio = audio;
       }
       const audio = this.publishedAudio;
@@ -693,7 +697,6 @@ export class SoundEngine {
   async selectTrack(index) {
     const track = this.tracks[index];
     if (!Number.isInteger(index) || !track) return null;
-    if (index === this.currentTrackIdx && this.trackLoad) return null;
     if (index !== this.currentTrackIdx) {
       this.stopMusicPlayback();
       if (this.publishedAudio && this.currentTrack.src) this.publishedAudio.currentTime = 0;
@@ -714,7 +717,7 @@ export class SoundEngine {
   }
 
   async toggle() {
-    if (this.isPlaying || (this.enabled && this.trackLoad)) {
+    if (this.isPlaying) {
       this.enabled = false;
       this.stopMusicPlayback();
       this._emitChange();
@@ -754,6 +757,7 @@ export class SoundEngine {
     if (this.publishedAudio) {
       this.publishedAudio.removeAttribute('src');
       this.publishedAudio.load();
+      this.publishedAudio.remove();
       this.publishedAudio = null;
     }
     this._iosHtmlAudio = null;

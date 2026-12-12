@@ -2,8 +2,8 @@ import { Experience } from './scene/Experience.js?v=smooth-audio';
 import { HandController } from './interaction/HandController.js';
 import { Controls } from './ui/Controls.js?v=share100';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
-import { SoundEngine } from './audio/SoundEngine.js?v=smooth-audio';
-import { PUBLISHED_TRACKS } from './config/published-tracks.js?v=smooth-audio-v2';
+import { SoundEngine } from './audio/SoundEngine.js?v=audio-restore';
+import { PUBLISHED_TRACKS } from './config/published-tracks.js?v=audio-restore';
 import { PhotoStore } from './storage/PhotoStore.js';
 import { readTreeShare } from './storage/TreeShare.js?v=share100';
 
@@ -53,7 +53,7 @@ async function start() {
     if (e.target?.closest?.('#btn-sound, #btn-music-choose, #music-dialog')) return;
     sound.unlock({ fromGesture: true });
   };
-  for (const evt of ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'keydown']) {
+  for (const evt of ['pointerup', 'touchend', 'click', 'keydown']) {
     window.addEventListener(evt, tryUnlockAudio, { capture: true, passive: true });
   }
   const unlockInWeChat = () => {

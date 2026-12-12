@@ -16,5 +16,5 @@ export const PUBLISHED_TRACKS = [
   ['guo-ding-we-two', '郭顶 · 我们俩'],
 ].map(([slug, name]) => ({
   name,
-  src: new URL(`../../audio/tracks/${slug}-mobile.m4a`, import.meta.url).href,
+  src: new URL(`../../audio/tracks/${slug}.mp3`, import.meta.url).href,
 }));
