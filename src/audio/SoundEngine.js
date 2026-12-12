@@ -35,6 +35,11 @@ export class SoundEngine {
     this.musicSource = null;
     this.publishedAudio = null;
     this.trackLoad = null;
+    this.playbackWatch = 0;
+    this.lastAudioTime = 0;
+    this.lastAudioProgress = 0;
+    this.audioRecoveryAttempts = 0;
+    this.audioWasPlaying = false;
     this.musicOffset = 0;
     this.musicStartedAt = 0;
     this.suspendedByPage = false;
@@ -109,7 +114,8 @@ export class SoundEngine {
   }
 
   _primeIOSAudio(ctx) {
-    if (!globalThis.navigator?.audioSession && typeof globalThis.Audio === 'function') {
+    if (!globalThis.navigator?.audioSession && typeof globalThis.Audio === 'function' &&
+        !this.currentTrack.src) {
       try {
         if (!this._iosHtmlAudio) {
           const el = new globalThis.Audio(IOS_SILENT_WAV);
@@ -407,6 +413,9 @@ export class SoundEngine {
   }
 
   stopMusicPlayback() {
+    globalThis.clearInterval(this.playbackWatch);
+    this.playbackWatch = 0;
+    this.audioWasPlaying = false;
     this.trackLoad = null;
     this.publishedAudio?.pause();
     if (this.musicSource) {
@@ -555,7 +564,7 @@ export class SoundEngine {
     if (this.isPlaying && this.ctx?.state === 'running') return true;
 
     const isIOS = this._isIOS();
-    if (isIOS && !fromGesture && !this.ctx) {
+    if (isIOS && !fromGesture && !this.ctx && !this.currentTrack.src) {
       return false;
     }
 
@@ -616,8 +625,15 @@ export class SoundEngine {
       if (!this.publishedAudio) {
         const audio = new globalThis.Audio();
         audio.loop = true;
-        audio.preload = 'none';
+        audio.preload = 'auto';
+        audio.setAttribute('playsinline', '');
         audio.volume = PUBLISHED_VOLUME;
+        audio.addEventListener('playing', () => {
+          this.audioWasPlaying = true;
+          this.lastAudioTime = audio.currentTime;
+          this.lastAudioProgress = Date.now();
+          this._emitChange();
+        });
         audio.addEventListener('pause', () => this._emitChange());
         audio.addEventListener('error', () => this._emitChange());
         this.publishedAudio = audio;
@@ -630,7 +646,12 @@ export class SoundEngine {
       await playback;
       if (this.trackLoad !== load) return null;
       this.trackLoad = null;
-      this._scheduleFireworkPreload();
+      if (!this.playbackWatch) {
+        this.lastAudioTime = audio.currentTime;
+        this.lastAudioProgress = Date.now();
+        this.audioRecoveryAttempts = 0;
+        this.playbackWatch = globalThis.setInterval(() => this._recoverPublishedPlayback(), 2000);
+      }
       this._emitChange();
       return track;
     } catch (error) {
@@ -639,6 +660,34 @@ export class SoundEngine {
       this._emitChange();
       throw error;
     }
+  }
+
+  _recoverPublishedPlayback() {
+    const audio = this.publishedAudio;
+    if (!audio || !this.enabled || this.suspendedByPage || !this.currentTrack.src ||
+        audio.src !== this.currentTrack.src || !this.audioWasPlaying) return;
+    const now = Date.now();
+    if (audio.currentTime !== this.lastAudioTime) {
+      this.lastAudioTime = audio.currentTime;
+      this.lastAudioProgress = now;
+      this.audioRecoveryAttempts = 0;
+      return;
+    }
+    if (now - this.lastAudioProgress < 8000 || this.audioRecoveryAttempts >= 3) return;
+    this.lastAudioProgress = now;
+    this.audioRecoveryAttempts++;
+    if (audio.error || audio.readyState < 2 || this.audioRecoveryAttempts > 1) {
+      const position = this.lastAudioTime;
+      const trackSource = this.currentTrack.src;
+      audio.addEventListener('loadedmetadata', () => {
+        if (audio.src === trackSource && this.currentTrack.src === trackSource &&
+            Number.isFinite(audio.duration)) {
+          audio.currentTime = Math.min(position, Math.max(0, audio.duration - 0.1));
+        }
+      }, { once: true });
+      audio.load();
+    }
+    audio.play().catch(() => {});
   }
 
   async selectTrack(index) {
@@ -682,7 +731,8 @@ export class SoundEngine {
     this.suspendedByPage = Boolean(hidden);
 
     if (this.suspendedByPage) {
-      this.stopMusicPlayback();
+      // Keep the song playing while the phone hides the page or locks the screen.
+      if (!this.currentTrack.src) this.stopMusicPlayback();
       if (this.ctx?.state === 'running' && typeof this.ctx.suspend === 'function') {
         try {
           await this.ctx.suspend();
@@ -699,6 +749,7 @@ export class SoundEngine {
   }
 
   dispose() {
+    this.enabled = false;
     this.stopMusicPlayback();
     if (this.publishedAudio) {
       this.publishedAudio.removeAttribute('src');

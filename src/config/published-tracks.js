@@ -1,5 +1,5 @@
 export const PUBLISHED_TRACKS = [
-  ['exo-first-snow', 'EXO · 첫 눈'],
+  ['exo-first-snow-mobile', 'EXO · 첫 눈', 'm4a'],
   ['8bite-happy-birthday', '8bite · happy birthday'],
   ['jay-chou-snow', '周杰伦 · 发如雪'],
   ['jay-chou-balloon', '周杰伦 · 告白气球'],
@@ -14,4 +14,7 @@ export const PUBLISHED_TRACKS = [
   ['lun-sang-huan-huan', '伦桑 · 缓缓'],
   ['ai-cover-tear-bridge', '网络AI · 泪桥（AI孙燕姿版）'],
   ['guo-ding-we-two', '郭顶 · 我们俩'],
-].map(([slug, name]) => ({ name, src: new URL(`../../audio/tracks/${slug}.mp3`, import.meta.url).href }));
+].map(([slug, name, extension = 'mp3']) => ({
+  name,
+  src: new URL(`../../audio/tracks/${slug}.${extension}`, import.meta.url).href,
+}));

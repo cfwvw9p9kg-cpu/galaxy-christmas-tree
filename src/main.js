@@ -1,9 +1,9 @@
-import { Experience } from './scene/Experience.js';
+import { Experience } from './scene/Experience.js?v=smooth-audio';
 import { HandController } from './interaction/HandController.js';
 import { Controls } from './ui/Controls.js?v=share100';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
-import { SoundEngine } from './audio/SoundEngine.js?v=first-snow-autoplay';
-import { PUBLISHED_TRACKS } from './config/published-tracks.js?v=first-snow';
+import { SoundEngine } from './audio/SoundEngine.js?v=smooth-audio';
+import { PUBLISHED_TRACKS } from './config/published-tracks.js?v=smooth-audio';
 import { PhotoStore } from './storage/PhotoStore.js';
 import { readTreeShare } from './storage/TreeShare.js?v=share100';
 
@@ -102,7 +102,6 @@ async function start() {
     onIntroComplete: () => {
       controls?.playIntroPoetry();
       syncPlayback();
-      handController.schedulePreload();
     },
     onFocusChange: (photoId) => {
       controls?.syncModeUI();

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { THEMES, QUALITY_PRESETS } from '../config/themes.js';
+import { THEMES, QUALITY_PRESETS } from '../config/themes.js?v=smooth-audio';
 import { TreeParticles } from './TreeParticles.js';
 import { RibbonMesh } from './RibbonMesh.js';
 import { SparkBurst } from './SparkBurst.js';
@@ -846,8 +846,9 @@ export class Experience {
     }
 
     const adaptiveScale = this.adaptiveResolution.scale;
-    const bloomShift = this.quality === 'high' && adaptiveScale <= 0.60 ? 3 : 2;
-    const blurBloom = this.quality !== 'high' || adaptiveScale > 0.41;
+    const lighterBloom = this.quality === 'high' || (this.mobile && this.quality === 'auto');
+    const bloomShift = lighterBloom && adaptiveScale <= 0.60 ? 3 : 2;
+    const blurBloom = !lighterBloom || adaptiveScale > 0.41;
     this.treeParticles.setDetailForScale(adaptiveScale);
     const scale = Math.min(dpr, maxDim / Math.max(cssW, cssH)) * adaptiveScale;
     const w = Math.max(1, Math.round(cssW * scale));
@@ -1032,6 +1033,10 @@ export class Experience {
     const tick = (now) => {
       if (!this.active) return;
       this.rafId = requestAnimationFrame(tick);
+      if (document.hidden) {
+        this.lastTs = 0;
+        return;
+      }
 
       const dt = this.lastTs ? Math.min((now - this.lastTs) / 1000, 0.08) : 0.016;
       this.lastTs = now;
