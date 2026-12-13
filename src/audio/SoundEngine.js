@@ -39,6 +39,7 @@ export class SoundEngine {
     this.bufferedTracks = new BufferedTracks({ maxEntries: Math.max(2, options.publishedTracks?.length || 0) });
     this.playlistCacheController = new AbortController();
     this.playbackError = '';
+    this.autoplayBlocked = false;
     this.trackLoad = null;
     this.playbackWatch = 0;
     this.lastAudioTime = 0;
@@ -589,7 +590,7 @@ export class SoundEngine {
         (fromGesture || !this.trackLoad)
       ? this._playPublishedTrack(this.currentTrack, fromGesture).catch(() => null)
       : null;
-    const ctx = this.ensureAudio();
+    const ctx = this.currentTrack.src && !fromGesture ? this.ctx : this.ensureAudio();
     if (isIOS && fromGesture && ctx && ctx.state !== 'running') {
       this._primeIOSAudio(ctx);
     }
@@ -637,7 +638,7 @@ export class SoundEngine {
   async _playPublishedTrack(track, fromGesture = false) {
     if (!this.enabled || this.suspendedByPage) return null;
     if (!this.publishedAudio) {
-      const audio = new globalThis.Audio();
+      const audio = globalThis.document?.getElementById?.('published-music') || new globalThis.Audio();
       audio.loop = true;
       audio.preload = 'auto';
       audio.setAttribute('playsinline', '');
@@ -645,13 +646,14 @@ export class SoundEngine {
       audio.volume = PUBLISHED_VOLUME;
       audio.addEventListener('playing', () => {
         if (this.publishedTrackSrc !== this.currentTrack.src) return;
+        this.autoplayBlocked = false;
         this.audioWasPlaying = true;
         this.lastAudioTime = audio.currentTime;
         this.lastAudioProgress = Date.now();
         this._emitChange();
       });
       audio.addEventListener('progress', () => {
-        if (this.publishedTrackSrc !== this.currentTrack.src || !Number.isFinite(audio.duration)) return;
+        if (this.autoplayBlocked || this.publishedTrackSrc !== this.currentTrack.src || !Number.isFinite(audio.duration)) return;
         if (audio.buffered.length && audio.buffered.end(audio.buffered.length - 1) >= audio.duration - 0.25) {
           this.bufferedTracks.resumePrefetch();
         }
@@ -670,7 +672,7 @@ export class SoundEngine {
     if (cached) this.bufferedTracks.resumePrefetch();
     else this.bufferedTracks.pausePrefetch();
     this.playbackError = '';
-    const load = { src: track.src, controller: new AbortController(), progress: 0 };
+    const load = { src: track.src, controller: new AbortController(), progress: null };
     this.trackLoad = load;
     const play = async () => {
       const timer = globalThis.setTimeout(() => load.controller.abort(), 90000);
@@ -678,6 +680,7 @@ export class SoundEngine {
         // Let the browser start once enough audio arrives; no whole-song wait.
         const url = cached || track.src;
         if (!this.enabled || this.trackLoad !== load) return null;
+        if (fromGesture) this.autoplayBlocked = false;
         this.publishedTrackSrc = track.src;
         audio.loop = true;
         if (audio.src !== url) audio.src = url;
@@ -690,6 +693,8 @@ export class SoundEngine {
         await playback;
         if (this.trackLoad !== load) return null;
         this.trackLoad = null;
+        this.audioWasPlaying = true;
+        this.autoplayBlocked = false;
         if (!this.playbackWatch) {
           this.lastAudioTime = audio.currentTime;
           this.lastAudioProgress = Date.now();
@@ -701,7 +706,8 @@ export class SoundEngine {
       } catch (error) {
         if (this.trackLoad !== load) return null;
         this.trackLoad = null;
-        this.bufferedTracks.resumePrefetch();
+        this.autoplayBlocked = error.name === 'NotAllowedError';
+        this.bufferedTracks.pausePrefetch();
         this.playbackError = error.name === 'NotAllowedError'
           ? '点击播放音乐'
           : '歌曲缓冲失败，点击重试';

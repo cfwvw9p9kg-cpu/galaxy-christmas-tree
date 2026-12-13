@@ -9,9 +9,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="referrer" content="no-referrer" />
   <title>Galaxy Christmas Tree · 星河粒子圣诞树</title>
-  <link rel="stylesheet" href="./src/style.css">
+  <link rel="stylesheet" href="./src/style.css?v=entry-audio">
 </head>
 <body class="intro-pending">
+  <audio id="published-music" src="./audio/mobile/g-dragon-untitled.mp3" preload="auto" autoplay loop playsinline hidden></audio>
+  <button id="btn-entry-music" class="entry-music hidden" type="button">♫ 点一下播放音乐</button>
   <canvas id="scene" aria-label="3D 星河粒子圣诞树交互画布" tabindex="0"></canvas>
 
   <h1
@@ -230,6 +232,6 @@
   </div>
 
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.mjs","@mediapipe/tasks-vision":"./vendor/vision.mjs","qrcode":"./vendor/qrcode.mjs"}}</script>
-  <script type="module" src="./src/main.js?v=stream-playback"></script>
+  <script type="module" src="./src/main.js?v=entry-audio"></script>
 </body>
 </html>

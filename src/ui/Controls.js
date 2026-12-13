@@ -52,6 +52,7 @@ export class Controls {
     this.btnToolbarHide = document.getElementById('btn-toolbar-hide');
     this.btnToolbarShow = document.getElementById('btn-toolbar-show');
     this.btnSound = document.getElementById('btn-sound');
+    this.btnEntryMusic = document.getElementById('btn-entry-music');
     this.btnMusicChoose = document.getElementById('btn-music-choose');
     this.musicDialog = document.getElementById('music-dialog');
     this.musicList = document.getElementById('music-list');
@@ -778,6 +779,7 @@ export class Controls {
     const playing = Boolean(this.sound?.isPlaying);
     const pending = Boolean(this.sound?.isPendingUnlock);
     const on = playing || pending;
+    this.btnEntryMusic?.classList.toggle('hidden', !this.sound?.autoplayBlocked || playing || !this.sound?.enabled);
     const trackName = this.sound?.currentTrack?.name || '';
     if (this.btnSound) {
       this.btnSound.classList.toggle('active', playing);
@@ -788,7 +790,7 @@ export class Controls {
       else if (pending) {
         const progress = this.sound.trackLoad?.progress;
         label = this.sound.playbackError || (this.sound.trackLoad
-          ? `正在缓冲音乐${progress == null ? '' : ' ' + Math.round(progress * 100) + '%'}`
+          ? (progress == null ? '正在连接音乐…' : `正在缓冲音乐 ${Math.round(progress * 100)}%`)
           : '点击播放音乐');
       }
       this.btnSound.setAttribute('aria-label', label);
@@ -1032,6 +1034,9 @@ export class Controls {
     this.btnToolbarHide?.addEventListener('click', () => this.setToolbarHidden(true));
     this.btnToolbarShow?.addEventListener('click', () => this.setToolbarHidden(false));
     this.btnSound?.addEventListener('click', () => this.sound?.toggle());
+    this.btnEntryMusic?.addEventListener('click', () => {
+      void this.sound?.unlock({ fromGesture: true });
+    });
     this.btnMusicChoose?.addEventListener('click', () => this.musicDialog.showModal());
     this.btnMusicAdd?.addEventListener('click', () => this.musicInput?.click());
     this.musicInput?.addEventListener('change', () => this._addMusic());

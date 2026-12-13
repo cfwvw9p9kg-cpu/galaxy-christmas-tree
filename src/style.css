@@ -1470,3 +1470,20 @@ body.gesture-active .sound-toggle {
   scale: 0.72;
   border-width: 2px;
 }
+
+.entry-music {
+  position: fixed;
+  z-index: 80;
+  left: 50%;
+  bottom: calc(74px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  padding: 12px 20px;
+  border: 1px solid rgba(255, 223, 157, .65);
+  border-radius: 24px;
+  color: #ffe6b0;
+  background: rgba(15, 12, 25, .92);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.entry-music.hidden { display: none; }
