@@ -50,6 +50,38 @@ export class BufferedTracks {
     });
   }
 
+  async restoreStored(sources) {
+    try {
+      const disk = await globalThis.caches?.open('galaxy-complete-mp3-v1');
+      if (!disk) return;
+      for (const src of new Set(sources.filter(Boolean))) {
+        if (this.disposed) return;
+        if (this.get(src)) continue;
+        const response = await disk.match(src);
+        if (!response || response.status !== 200) continue;
+        const blob = await response.blob();
+        if (!blob.size || this.disposed || this.get(src)) continue;
+        this.urls.set(src, URL.createObjectURL(blob));
+        while (this.urls.size > this.maxEntries) {
+          const oldest = this.urls.keys().next().value;
+          URL.revokeObjectURL(this.urls.get(oldest));
+          this.urls.delete(oldest);
+        }
+      }
+    } catch { /* Storage restrictions must never delay streaming playback. */ }
+  }
+
+  pausePrefetch() {
+    this.prefetchPaused = true;
+    this.backgroundDownload?.controller.abort();
+  }
+
+  resumePrefetch() {
+    this.prefetchPaused = false;
+    this.resumeWaiting?.();
+    this.resumeWaiting = null;
+  }
+
   prioritize(src) {
     if (this.get(src)) return;
     this.prioritySrc = src;
@@ -60,6 +92,14 @@ export class BufferedTracks {
     const queue = [...new Set(sources.filter(Boolean))];
     // Current selection gets the full connection; cache the rest one at a time.
     while (queue.length && !signal.aborted) {
+      if (this.prefetchPaused) {
+        await new Promise(resolve => {
+          const done = () => { signal.removeEventListener('abort', done); resolve(); };
+          this.resumeWaiting = done;
+          signal.addEventListener('abort', done, { once: true });
+        });
+        continue;
+      }
       const selected = this.pending.get(this.prioritySrc);
       if (selected && !selected.controller.signal.aborted) {
         try { await selected.promise; } catch {}
@@ -112,6 +152,8 @@ export class BufferedTracks {
     const blob = new Blob(chunks, { type: 'audio/mpeg' });
     try { await disk?.put(src, new Response(blob, { headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': String(loaded) } })); } catch {}
     signal.throwIfAborted();
+    const restored = this.get(src);
+    if (restored) { onProgress(1); return restored; }
     const url = URL.createObjectURL(blob);
     this.urls.set(src, url);
     while (this.urls.size > this.maxEntries) {
@@ -125,6 +167,7 @@ export class BufferedTracks {
 
   dispose() {
     this.disposed = true;
+    this.resumePrefetch();
     for (const entry of this.pending.values()) entry.controller.abort();
     this.pending.clear();
     for (const url of this.urls.values()) URL.revokeObjectURL(url);

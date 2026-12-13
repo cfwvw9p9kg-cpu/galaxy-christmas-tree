@@ -2,7 +2,7 @@ import { Experience } from './scene/Experience.js?v=photo-ready-fireworks';
 import { HandController } from './interaction/HandController.js';
 import { Controls } from './ui/Controls.js?v=untitled-clear-photos-2';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
-import { SoundEngine } from './audio/SoundEngine.js?v=fast-full-buffer';
+import { SoundEngine } from './audio/SoundEngine.js?v=stream-playback';
 import { PUBLISHED_TRACKS } from './config/published-tracks.js?v=fast-full-buffer';
 import { PhotoStore } from './storage/PhotoStore.js?v=untitled-clear-photos';
 import { readTreeShare } from './storage/TreeShare.js?v=untitled-clear-photos';

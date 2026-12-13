@@ -1,5 +1,5 @@
 import { CHRISTMAS_TRACKS } from '../config/tracks.js';
-import { BufferedTracks } from './BufferedTracks.js?v=fast-full-buffer';
+import { BufferedTracks } from './BufferedTracks.js?v=stream-playback';
 
 const FIREWORK_SAMPLE_BASE = './audio/fireworks/';
 const FIREWORK_SAMPLE_FILES = {
@@ -71,7 +71,9 @@ export class SoundEngine {
   }
 
   cachePublishedTracks() {
+    this.bufferedTracks.pausePrefetch();
     const sources = [this.currentTrack.src, ...this.tracks.map(track => track.src)];
+    void this.bufferedTracks.restoreStored(sources);
     return this.bufferedTracks.prefetch(sources, this.playlistCacheController.signal);
   }
 
@@ -430,6 +432,7 @@ export class SoundEngine {
     this.trackLoad = null;
     this.publishedTrackSrc = null;
     this.publishedAudio?.pause();
+    this.bufferedTracks.resumePrefetch();
     if (this.musicSource) {
       const elapsed = this.ctx.currentTime - this.musicStartedAt;
       this.musicOffset = (this.musicOffset + elapsed) % this.musicSource.buffer.duration;
@@ -647,40 +650,41 @@ export class SoundEngine {
         this.lastAudioProgress = Date.now();
         this._emitChange();
       });
+      audio.addEventListener('progress', () => {
+        if (this.publishedTrackSrc !== this.currentTrack.src || !Number.isFinite(audio.duration)) return;
+        if (audio.buffered.length && audio.buffered.end(audio.buffered.length - 1) >= audio.duration - 0.25) {
+          this.bufferedTracks.resumePrefetch();
+        }
+      });
       audio.addEventListener('pause', () => this._emitChange());
       audio.addEventListener('error', () => this._emitChange());
       globalThis.document?.body?.append(audio);
       this.publishedAudio = audio;
     }
     const audio = this.publishedAudio;
-    this.bufferedTracks.prioritize(track.src);
     const cached = this.bufferedTracks.get(track.src);
-    if (fromGesture && !cached) {
-      // Unlock this same element during the tap while the complete song downloads.
-      audio.loop = false;
-      audio.src = IOS_SILENT_WAV;
-      audio.play().catch(() => {});
-    }
     if (this.trackLoad?.src === track.src) {
-      if (fromGesture && cached) audio.play().catch(() => {});
+      if (fromGesture) audio.play().catch(() => {});
       return this.trackLoad.promise;
     }
+    if (cached) this.bufferedTracks.resumePrefetch();
+    else this.bufferedTracks.pausePrefetch();
     this.playbackError = '';
     const load = { src: track.src, controller: new AbortController(), progress: 0 };
     this.trackLoad = load;
     const play = async () => {
       const timer = globalThis.setTimeout(() => load.controller.abort(), 90000);
       try {
-        const url = cached || await this.bufferedTracks.load(track.src, load.controller.signal, progress => {
-          if (this.trackLoad !== load) return;
-          load.progress = progress;
-          this._emitChange();
-        });
+        // Let the browser start once enough audio arrives; no whole-song wait.
+        const url = cached || track.src;
         if (!this.enabled || this.trackLoad !== load) return null;
         this.publishedTrackSrc = track.src;
         audio.loop = true;
         if (audio.src !== url) audio.src = url;
-        // A cached song reaches play() synchronously in the tap handler.
+        load.controller.signal.addEventListener('abort', () => {
+          if (this.trackLoad === load) audio.pause();
+        }, { once: true });
+        // Native play is called inside the tap handler, preserving mobile unlock.
         const playback = audio.play();
         this._emitChange();
         await playback;
@@ -697,6 +701,7 @@ export class SoundEngine {
       } catch (error) {
         if (this.trackLoad !== load) return null;
         this.trackLoad = null;
+        this.bufferedTracks.resumePrefetch();
         this.playbackError = error.name === 'NotAllowedError'
           ? '点击播放音乐'
           : '歌曲缓冲失败，点击重试';
