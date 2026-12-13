@@ -17,5 +17,5 @@ export const PUBLISHED_TRACKS = [
 ].map(([slug, name]) => ({
   id: slug,
   name,
-  src: new URL(`../../audio/tracks/${slug}.mp3`, import.meta.url).href,
+  src: new URL(`../../audio/mobile/${slug}.mp3`, import.meta.url).href,
 }));

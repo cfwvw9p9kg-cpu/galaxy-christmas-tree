@@ -50,16 +50,35 @@ export class BufferedTracks {
     });
   }
 
+  prioritize(src) {
+    if (this.get(src)) return;
+    this.prioritySrc = src;
+    if (this.backgroundDownload?.src !== src) this.backgroundDownload?.controller.abort();
+  }
+
   async prefetch(sources, signal) {
     const queue = [...new Set(sources.filter(Boolean))];
-    // Two downloads avoid flooding the network while the scene and photos start.
-    const worker = async () => {
-      while (queue.length && !signal.aborted) {
-        try { await this.load(queue.shift(), signal); }
-        catch { /* Selecting a failed song retries it without stopping the queue. */ }
+    // Current selection gets the full connection; cache the rest one at a time.
+    while (queue.length && !signal.aborted) {
+      const selected = this.pending.get(this.prioritySrc);
+      if (selected && !selected.controller.signal.aborted) {
+        try { await selected.promise; } catch {}
+        if (signal.aborted) break;
       }
-    };
-    await Promise.all([worker(), worker()]);
+      const src = queue.shift();
+      if (this.get(src)) continue;
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      signal.addEventListener('abort', abort, { once: true });
+      this.backgroundDownload = { src, controller };
+      try { await this.load(src, controller.signal); }
+      catch {
+        if (controller.signal.aborted && !signal.aborted) queue.push(src);
+      } finally {
+        signal.removeEventListener('abort', abort);
+        this.backgroundDownload = null;
+      }
+    }
   }
 
   async _download(src, signal, onProgress) {

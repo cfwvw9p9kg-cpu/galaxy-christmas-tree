@@ -1,5 +1,5 @@
 import { CHRISTMAS_TRACKS } from '../config/tracks.js';
-import { BufferedTracks } from './BufferedTracks.js?v=cache-playlist';
+import { BufferedTracks } from './BufferedTracks.js?v=fast-full-buffer';
 
 const FIREWORK_SAMPLE_BASE = './audio/fireworks/';
 const FIREWORK_SAMPLE_FILES = {
@@ -653,6 +653,7 @@ export class SoundEngine {
       this.publishedAudio = audio;
     }
     const audio = this.publishedAudio;
+    this.bufferedTracks.prioritize(track.src);
     const cached = this.bufferedTracks.get(track.src);
     if (fromGesture && !cached) {
       // Unlock this same element during the tap while the complete song downloads.
