@@ -2,7 +2,7 @@ import { Experience } from './scene/Experience.js?v=photo-ready-fireworks';
 import { HandController } from './interaction/HandController.js';
 import { Controls } from './ui/Controls.js?v=untitled-clear-photos-2';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
-import { SoundEngine } from './audio/SoundEngine.js?v=untitled-clear-photos';
+import { SoundEngine } from './audio/SoundEngine.js?v=cache-playlist';
 import { PUBLISHED_TRACKS } from './config/published-tracks.js?v=untitled-clear-photos';
 import { PhotoStore } from './storage/PhotoStore.js?v=untitled-clear-photos';
 import { readTreeShare } from './storage/TreeShare.js?v=untitled-clear-photos';
@@ -48,6 +48,7 @@ async function start() {
     publishedTracks: PUBLISHED_TRACKS,
     initialTrack: PUBLISHED_TRACKS.find(track => track.id === 'g-dragon-untitled'),
   });
+  void sound.cachePublishedTracks();
   void sound.tryAutoplay();
   const tryUnlockAudio = (e) => {
     if (e.target?.closest?.('#btn-sound, #btn-music-choose, #music-dialog')) return;

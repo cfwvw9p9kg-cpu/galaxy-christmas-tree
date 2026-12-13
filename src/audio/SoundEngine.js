@@ -1,5 +1,5 @@
 import { CHRISTMAS_TRACKS } from '../config/tracks.js';
-import { BufferedTracks } from './BufferedTracks.js';
+import { BufferedTracks } from './BufferedTracks.js?v=cache-playlist';
 
 const FIREWORK_SAMPLE_BASE = './audio/fireworks/';
 const FIREWORK_SAMPLE_FILES = {
@@ -36,7 +36,8 @@ export class SoundEngine {
     this.musicSource = null;
     this.publishedAudio = null;
     this.publishedTrackSrc = null;
-    this.bufferedTracks = new BufferedTracks();
+    this.bufferedTracks = new BufferedTracks({ maxEntries: Math.max(2, options.publishedTracks?.length || 0) });
+    this.playlistCacheController = new AbortController();
     this.playbackError = '';
     this.trackLoad = null;
     this.playbackWatch = 0;
@@ -67,6 +68,11 @@ export class SoundEngine {
     this.lastSparkMs = 0;
     this.sparkIndex = 0;
     this._iosHtmlAudio = null;
+  }
+
+  cachePublishedTracks() {
+    const sources = [this.currentTrack.src, ...this.tracks.map(track => track.src)];
+    return this.bufferedTracks.prefetch(sources, this.playlistCacheController.signal);
   }
 
   get isPlaying() {
@@ -792,6 +798,7 @@ export class SoundEngine {
   dispose() {
     this.enabled = false;
     this.stopMusicPlayback();
+    this.playlistCacheController.abort();
     this.bufferedTracks.dispose();
     if (this.publishedAudio) {
       this.publishedAudio.removeAttribute('src');
