@@ -23,6 +23,10 @@ export class PhotoWall {
     this.renderer = renderer;
     this.group = new THREE.Group();
     this.items = [];
+    this.thumbnailQueue = [Promise.resolve(), Promise.resolve()];
+    this.focusedTextureId = null;
+    this.focusedTexture = null;
+    this.focusedTextureRequest = 0;
     this.visible = true;
     this.anyOpacityVisible = false;
     this.themeAccent = new THREE.Color('#f9dda0');
@@ -158,6 +162,34 @@ export class PhotoWall {
     return frameTex;
   }
 
+  _loadThumbnail(texture, dataUrl) {
+    if (!this.items.some(item => item.tex === texture)) return;
+    return new Promise(resolve => {
+      const image = new Image();
+      if (/^https?:\/\//i.test(dataUrl)) image.crossOrigin = 'anonymous';
+      image.onerror = () => resolve();
+      image.onload = () => {
+        try {
+          if (!this.items.some(item => item.tex === texture)) return;
+          const side = Math.min(image.width, image.height);
+          const size = Math.min(THUMBNAIL_SIZE, side);
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = size;
+          const context = canvas.getContext('2d', { colorSpace: 'srgb' }) || canvas.getContext('2d');
+          if (!context) return;
+          context.imageSmoothingQuality = 'high';
+          context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2,
+            side, side, 0, 0, size, size);
+          texture.image = canvas;
+          texture.needsUpdate = true;
+        } finally {
+          resolve();
+        }
+      };
+      image.src = dataUrl;
+    });
+  }
+
   addPhoto({ id, dataUrl }) {
     if (this.items.some((it) => it.id === id)) return;
 
@@ -172,27 +204,9 @@ export class PhotoWall {
     tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = Math.min(8, this.renderer?.capabilities?.getMaxAnisotropy?.() || 4);
 
-    // 居中裁剪为正方形画布，确保各种宽高比照片都能完美填满圆形徽章
-    const img = new Image();
-    if (/^https?:\/\//i.test(dataUrl)) img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      const side = Math.min(img.width, img.height);
-      const sx = (img.width - side) * 0.5;
-      const sy = (img.height - side) * 0.5;
-      const outSize = Math.min(THUMBNAIL_SIZE, side);
-      const sq = document.createElement('canvas');
-      sq.width = outSize;
-      sq.height = outSize;
-      const sctx = sq.getContext('2d', { colorSpace: 'srgb' }) || sq.getContext('2d');
-      if (sctx) {
-        sctx.drawImage(img, sx, sy, side, side, 0, 0, outSize, outSize);
-        tex.image = sq;
-      } else {
-        tex.image = img;
-      }
-      tex.needsUpdate = true;
-    };
-    img.src = dataUrl;
+    // Bound full-image decoding when restoring a large photo collection.
+    const lane = this.items.length % this.thumbnailQueue.length;
+    this.thumbnailQueue[lane] = this.thumbnailQueue[lane].then(() => this._loadThumbnail(tex, dataUrl));
 
     const photoMat = new THREE.MeshBasicMaterial({
       map: tex,
@@ -273,6 +287,40 @@ export class PhotoWall {
     cardGroup.position.copy(this.items.at(-1).treeBase);
   }
 
+  setFocusedPhoto(id) {
+    // Keep ornaments small in GPU memory; only the selected photo gets a large texture.
+    if (id === this.focusedTextureId) return;
+    const previous = this.items.find(item => item.id === this.focusedTextureId);
+    if (previous) previous.photoMat.map = previous.tex;
+    this.focusedTexture?.dispose();
+    this.focusedTexture = null;
+    this.focusedTextureId = id;
+    const request = ++this.focusedTextureRequest;
+    const item = this.items.find(photo => photo.id === id);
+    if (!item) return;
+
+    const image = new Image();
+    if (/^https?:\/\//i.test(item.dataUrl)) image.crossOrigin = 'anonymous';
+    image.onload = () => {
+      if (request !== this.focusedTextureRequest || !this.items.includes(item)) return;
+      const side = Math.min(image.width, image.height);
+      const size = Math.min(side, 2048, this.renderer?.capabilities?.maxTextureSize || 2048);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const context = canvas.getContext('2d', { colorSpace: 'srgb' }) || canvas.getContext('2d');
+      if (!context) return;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2,
+        side, side, 0, 0, size, size);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = item.tex.anisotropy;
+      this.focusedTexture = texture;
+      item.photoMat.map = texture;
+    };
+    image.src = item.dataUrl;
+  }
+
   removePhoto(id) {
     const idx = this.items.findIndex((it) => it.id === id);
     if (idx === -1) return;
@@ -282,6 +330,7 @@ export class PhotoWall {
   }
 
   clear() {
+    this.setFocusedPhoto(null);
     for (const item of this.items) {
       this._disposeItem(item);
     }
@@ -289,6 +338,7 @@ export class PhotoWall {
   }
 
   _disposeItem(item) {
+    if (item.id === this.focusedTextureId) this.setFocusedPhoto(null);
     this.group.remove(item.cardGroup);
     item.tex.dispose();
     item.photoMat.dispose();

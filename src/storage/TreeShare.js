@@ -1,5 +1,5 @@
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../config/supabase.js?v=share100';
-import { normalizeImageFile } from './PhotoStore.js';
+import { normalizeImageFile } from './PhotoStore.js?v=untitled-clear-photos';
 
 export const MAX_SHARE_PHOTOS = 100;
 const IDENTITY_KEY = 'galaxy_tree_share_identity';
@@ -72,7 +72,7 @@ export async function readTreeShare(shareId, { request = requestTreeShare } = {}
 async function compressTreePhoto(url) {
   const source = await (await fetch(url)).blob();
   const { dataUrl } = await normalizeImageFile(source, {
-    maxSide: 900, quality: 0.7, maxBytes: 300 * 1024,
+    maxSide: 900, quality: 0.9, maxBytes: 300 * 1024,
   });
   return dataUrl;
 }

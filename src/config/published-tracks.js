@@ -15,6 +15,7 @@ export const PUBLISHED_TRACKS = [
   ['ai-cover-tear-bridge', '网络AI · 泪桥（AI孙燕姿版）'],
   ['guo-ding-we-two', '郭顶 · 我们俩'],
 ].map(([slug, name]) => ({
+  id: slug,
   name,
   src: new URL(`../../audio/tracks/${slug}.mp3`, import.meta.url).href,
 }));

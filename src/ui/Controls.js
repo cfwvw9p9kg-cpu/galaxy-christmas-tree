@@ -1,6 +1,6 @@
 import { THEMES, THEME_ORDER } from '../config/themes.js';
-import { MAX_LOCAL_PHOTOS, normalizeImageFile } from '../storage/PhotoStore.js';
-import { TreeShareDialog } from './TreeShareDialog.js?v=share100';
+import { MAX_LOCAL_PHOTOS, normalizeImageFile } from '../storage/PhotoStore.js?v=untitled-clear-photos';
+import { TreeShareDialog } from './TreeShareDialog.js?v=untitled-clear-photos';
 import { BlessingFinale } from './BlessingFinale.js';
 import {
   getFullscreenElement,
@@ -123,7 +123,10 @@ export class Controls {
     this.syncModeUI();
     this.syncFullscreenUI();
     this.syncSoundUI();
-    this.sound?.setOnChange?.(() => this.syncSoundUI());
+    this.sound?.setOnChange?.(() => {
+      this.syncSoundUI();
+      if (this.sound.playbackError) this._showToast(this.sound.playbackError, 4200);
+    });
     if (sharedTree) {
       document.body.classList.add('shared-mode');
       this.btnPhotos.classList.add('hidden');
@@ -460,7 +463,7 @@ export class Controls {
   }
 
   showAutoplayHint() {
-    if (!this.sound?.isPendingUnlock) return;
+    if (!this.sound?.isPendingUnlock || this.sound.trackLoad) return;
     this._showToast('音乐已默认开启 · 点击任意处开始播放', 4200);
     this._autoplayHintActive = true;
   }
@@ -785,7 +788,12 @@ export class Controls {
       this.btnSound.setAttribute('aria-pressed', String(on));
       let label = '开启音乐与音效';
       if (playing) label = '关闭音乐与音效';
-      else if (pending) label = this.sound.trackLoad ? '歌曲正在加载，点击关闭' : '音乐已默认开启，点击开始播放';
+      else if (pending) {
+        const progress = this.sound.trackLoad?.progress;
+        label = this.sound.playbackError || (this.sound.trackLoad
+          ? `正在缓冲音乐${progress == null ? '' : ' ' + Math.round(progress * 100) + '%'}`
+          : '点击播放音乐');
+      }
       this.btnSound.setAttribute('aria-label', label);
       this.btnSound.title = `${label}${trackName ? ` · ${trackName}` : ''} (M)`;
     }

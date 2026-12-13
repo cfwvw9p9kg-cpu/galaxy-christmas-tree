@@ -1,4 +1,5 @@
 import { CHRISTMAS_TRACKS } from '../config/tracks.js';
+import { BufferedTracks } from './BufferedTracks.js';
 
 const FIREWORK_SAMPLE_BASE = './audio/fireworks/';
 const FIREWORK_SAMPLE_FILES = {
@@ -34,6 +35,9 @@ export class SoundEngine {
     this.musicTimer = 0;
     this.musicSource = null;
     this.publishedAudio = null;
+    this.publishedTrackSrc = null;
+    this.bufferedTracks = new BufferedTracks();
+    this.playbackError = '';
     this.trackLoad = null;
     this.playbackWatch = 0;
     this.lastAudioTime = 0;
@@ -416,7 +420,9 @@ export class SoundEngine {
     globalThis.clearInterval(this.playbackWatch);
     this.playbackWatch = 0;
     this.audioWasPlaying = false;
+    this.trackLoad?.controller.abort();
     this.trackLoad = null;
+    this.publishedTrackSrc = null;
     this.publishedAudio?.pause();
     if (this.musicSource) {
       const elapsed = this.ctx.currentTime - this.musicStartedAt;
@@ -572,7 +578,7 @@ export class SoundEngine {
     this._configureAudioSession();
     const playback = this.readyToPlay && this.currentTrack.src && !this.isPlaying &&
         (fromGesture || !this.trackLoad)
-      ? this._playPublishedTrack(this.currentTrack).catch(() => null)
+      ? this._playPublishedTrack(this.currentTrack, fromGesture).catch(() => null)
       : null;
     const ctx = this.ensureAudio();
     if (isIOS && fromGesture && ctx && ctx.state !== 'running') {
@@ -619,57 +625,89 @@ export class SoundEngine {
     }
   }
 
-  async _playPublishedTrack(track) {
+  async _playPublishedTrack(track, fromGesture = false) {
     if (!this.enabled || this.suspendedByPage) return null;
-    const load = {};
-    this.trackLoad = load;
-    try {
-      if (!this.publishedAudio) {
-        const audio = new globalThis.Audio();
-        audio.loop = true;
-        audio.preload = 'auto';
-        audio.setAttribute('playsinline', '');
-        audio.hidden = true;
-        audio.volume = PUBLISHED_VOLUME;
-        audio.addEventListener('playing', () => {
-          this.audioWasPlaying = true;
-          this.lastAudioTime = audio.currentTime;
-          this.lastAudioProgress = Date.now();
-          this._emitChange();
-        });
-        audio.addEventListener('pause', () => this._emitChange());
-        audio.addEventListener('error', () => this._emitChange());
-        globalThis.document?.body?.append(audio);
-        this.publishedAudio = audio;
-      }
-      const audio = this.publishedAudio;
-      if (audio.src !== track.src || audio.error) audio.src = track.src;
-      // Invoke play in the button's click handler, before any asynchronous work.
-      const playback = audio.play();
-      this._emitChange();
-      await playback;
-      if (this.trackLoad !== load) return null;
-      this.trackLoad = null;
-      if (!this.playbackWatch) {
+    if (!this.publishedAudio) {
+      const audio = new globalThis.Audio();
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.setAttribute('playsinline', '');
+      audio.hidden = true;
+      audio.volume = PUBLISHED_VOLUME;
+      audio.addEventListener('playing', () => {
+        if (this.publishedTrackSrc !== this.currentTrack.src) return;
+        this.audioWasPlaying = true;
         this.lastAudioTime = audio.currentTime;
         this.lastAudioProgress = Date.now();
-        this.audioRecoveryAttempts = 0;
-        this.playbackWatch = globalThis.setInterval(() => this._recoverPublishedPlayback(), 2000);
-      }
-      this._emitChange();
-      return track;
-    } catch (error) {
-      if (this.trackLoad !== load) return null;
-      this.trackLoad = null;
-      this._emitChange();
-      throw error;
+        this._emitChange();
+      });
+      audio.addEventListener('pause', () => this._emitChange());
+      audio.addEventListener('error', () => this._emitChange());
+      globalThis.document?.body?.append(audio);
+      this.publishedAudio = audio;
     }
+    const audio = this.publishedAudio;
+    const cached = this.bufferedTracks.get(track.src);
+    if (fromGesture && !cached) {
+      // Unlock this same element during the tap while the complete song downloads.
+      audio.loop = false;
+      audio.src = IOS_SILENT_WAV;
+      audio.play().catch(() => {});
+    }
+    if (this.trackLoad?.src === track.src) {
+      if (fromGesture && cached) audio.play().catch(() => {});
+      return this.trackLoad.promise;
+    }
+    this.playbackError = '';
+    const load = { src: track.src, controller: new AbortController(), progress: 0 };
+    this.trackLoad = load;
+    const play = async () => {
+      const timer = globalThis.setTimeout(() => load.controller.abort(), 90000);
+      try {
+        const url = cached || await this.bufferedTracks.load(track.src, load.controller.signal, progress => {
+          if (this.trackLoad !== load) return;
+          load.progress = progress;
+          this._emitChange();
+        });
+        if (!this.enabled || this.trackLoad !== load) return null;
+        this.publishedTrackSrc = track.src;
+        audio.loop = true;
+        if (audio.src !== url) audio.src = url;
+        // A cached song reaches play() synchronously in the tap handler.
+        const playback = audio.play();
+        this._emitChange();
+        await playback;
+        if (this.trackLoad !== load) return null;
+        this.trackLoad = null;
+        if (!this.playbackWatch) {
+          this.lastAudioTime = audio.currentTime;
+          this.lastAudioProgress = Date.now();
+          this.audioRecoveryAttempts = 0;
+          this.playbackWatch = globalThis.setInterval(() => this._recoverPublishedPlayback(), 2000);
+        }
+        this._emitChange();
+        return track;
+      } catch (error) {
+        if (this.trackLoad !== load) return null;
+        this.trackLoad = null;
+        this.playbackError = error.name === 'NotAllowedError'
+          ? '点击播放音乐'
+          : '歌曲缓冲失败，点击重试';
+        this._emitChange();
+        throw error;
+      } finally {
+        globalThis.clearTimeout(timer);
+      }
+    };
+    load.promise = play();
+    this._emitChange();
+    return load.promise;
   }
 
   _recoverPublishedPlayback() {
     const audio = this.publishedAudio;
     if (!audio || !this.enabled || this.suspendedByPage || !this.currentTrack.src ||
-        audio.src !== this.currentTrack.src || !this.audioWasPlaying) return;
+        this.publishedTrackSrc !== this.currentTrack.src || !this.audioWasPlaying) return;
     const now = Date.now();
     if (audio.currentTime !== this.lastAudioTime) {
       this.lastAudioTime = audio.currentTime;
@@ -684,7 +722,7 @@ export class SoundEngine {
       const position = this.lastAudioTime;
       const trackSource = this.currentTrack.src;
       audio.addEventListener('loadedmetadata', () => {
-        if (audio.src === trackSource && this.currentTrack.src === trackSource &&
+        if (this.publishedTrackSrc === trackSource && this.currentTrack.src === trackSource &&
             Number.isFinite(audio.duration)) {
           audio.currentTime = Math.min(position, Math.max(0, audio.duration - 0.1));
         }
@@ -708,7 +746,7 @@ export class SoundEngine {
     this.readyToPlay = true;
     if (track.src) {
       this._configureAudioSession();
-      const playback = this._playPublishedTrack(track);
+      const playback = this._playPublishedTrack(track, true);
       this.unlock({ fromGesture: true }).catch(() => {});
       return playback;
     }
@@ -754,6 +792,7 @@ export class SoundEngine {
   dispose() {
     this.enabled = false;
     this.stopMusicPlayback();
+    this.bufferedTracks.dispose();
     if (this.publishedAudio) {
       this.publishedAudio.removeAttribute('src');
       this.publishedAudio.load();

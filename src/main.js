@@ -1,11 +1,11 @@
-import { Experience } from './scene/Experience.js?v=smooth-audio';
+import { Experience } from './scene/Experience.js?v=untitled-clear-photos';
 import { HandController } from './interaction/HandController.js';
-import { Controls } from './ui/Controls.js?v=share100';
+import { Controls } from './ui/Controls.js?v=untitled-clear-photos';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
-import { SoundEngine } from './audio/SoundEngine.js?v=audio-restore';
-import { PUBLISHED_TRACKS } from './config/published-tracks.js?v=audio-restore';
-import { PhotoStore } from './storage/PhotoStore.js';
-import { readTreeShare } from './storage/TreeShare.js?v=share100';
+import { SoundEngine } from './audio/SoundEngine.js?v=untitled-clear-photos';
+import { PUBLISHED_TRACKS } from './config/published-tracks.js?v=untitled-clear-photos';
+import { PhotoStore } from './storage/PhotoStore.js?v=untitled-clear-photos';
+import { readTreeShare } from './storage/TreeShare.js?v=untitled-clear-photos';
 
 const canvas = document.getElementById('scene');
 const errorOverlay = document.getElementById('webgl-error');
@@ -46,7 +46,7 @@ async function start() {
   const sound = new SoundEngine({
     deferStart: true,
     publishedTracks: PUBLISHED_TRACKS,
-    initialTrack: PUBLISHED_TRACKS[0],
+    initialTrack: PUBLISHED_TRACKS.find(track => track.id === 'g-dragon-untitled'),
   });
   void sound.tryAutoplay();
   const tryUnlockAudio = (e) => {

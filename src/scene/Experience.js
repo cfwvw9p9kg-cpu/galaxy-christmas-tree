@@ -4,7 +4,7 @@ import { TreeParticles } from './TreeParticles.js';
 import { RibbonMesh } from './RibbonMesh.js';
 import { SparkBurst } from './SparkBurst.js';
 import { ShootingStar } from './ShootingStar.js';
-import { PhotoWall } from './PhotoWall.js';
+import { PhotoWall } from './PhotoWall.js?v=untitled-clear-photos';
 import { PhotoFireworks } from './PhotoFireworks.js';
 import { AdaptiveResolution } from './AdaptiveResolution.js';
 import { canvasPoint, isLandscapeRotated } from '../ui/MobileLandscape.js';
@@ -390,6 +390,7 @@ export class Experience {
       this.onReticleUpdate({ visible: false });
     }
     this.onFocusChange(this.focusedPhotoId);
+    this.photoWall.setFocusedPhoto(this.focusedPhotoId);
     this._emitStatus();
   }
 
@@ -459,6 +460,7 @@ export class Experience {
     this.photoFocusFromPinch = fromPinch;
     this.photoReleaseAt = Infinity;
     this.mode = 'FOCUS';
+    this.photoWall.setFocusedPhoto(photoId);
     // 立即刹住相机惯性，让聚焦照片稳稳停在镜头正前方
     this.targetYaw = this.yaw;
     this.targetPitch = this.pitch;
@@ -505,6 +507,7 @@ export class Experience {
     this.photoFocusFromPinch = false;
     this.photoReleaseAt = Infinity;
     this.mode = target === 'SCATTER' ? 'SCATTER' : 'TREE';
+    this.photoWall.setFocusedPhoto(null);
     this.onFocusChange(null);
     this._emitStatus();
   }
@@ -853,6 +856,11 @@ export class Experience {
     const scale = Math.min(dpr, maxDim / Math.max(cssW, cssH)) * adaptiveScale;
     const w = Math.max(1, Math.round(cssW * scale));
     const h = Math.max(1, Math.round(cssH * scale));
+    // Composite the lighter tree scene into a sharp output for the photo pass.
+    this.photoOutputActive = this.photoWall.shouldRender() && !this.photoFireworks.hasPhotos;
+    const photoScale = Math.min(window.devicePixelRatio || 1, 2, 1920 / Math.max(cssW, cssH));
+    const outputW = this.photoOutputActive ? Math.round(cssW * photoScale) : w;
+    const outputH = this.photoOutputActive ? Math.round(cssH * photoScale) : h;
 
     const portrait = this._isPortraitPhone();
     if (portrait !== this.lastPortrait) {
@@ -867,12 +875,14 @@ export class Experience {
       this.compositeMat.uniforms.u_aspect.value = aspect;
     }
 
-    if (w === this.renderW && h === this.renderH && bloomShift === this.bloomShift && blurBloom === Boolean(this.bloomB)) return;
+    if (w === this.renderW && h === this.renderH && bloomShift === this.bloomShift &&
+        blurBloom === Boolean(this.bloomB) && outputW === this.outputW && outputH === this.outputH) return;
     this.renderW = w;
     this.renderH = h;
     this.bloomShift = bloomShift;
-
-    this.renderer.setSize(w, h, false);
+    this.outputW = outputW;
+    this.outputH = outputH;
+    this.renderer.setSize(outputW, outputH, false);
     this._rebuildTargets(w, h, bloomShift, blurBloom);
   }
 
@@ -919,7 +929,11 @@ export class Experience {
     // 6. 独立渲染 3D 照片挂件（绕过 Bloom 与色调映射，树形态下完全跳过零开销）
     if (!hideTree && this.photoWall.shouldRender()) {
       this.renderer.clearDepth();
+      const starScale = this.treeParticles.starUniforms.u_pixelScale;
+      const previousScale = starScale.value;
+      starScale.value *= this.outputH / this.renderH;
       this.renderer.render(this.photoScene, this.camera);
+      starScale.value = previousScale;
     }
     if (drawPhotoFireworks && this.photoFireworks.scene.visible) {
       this.renderer.render(this.photoFireworks.scene, this.photoFireworks.camera);
@@ -1104,6 +1118,8 @@ export class Experience {
         this.hoveredPhotoId,
         !this.fireworkCountdown
       );
+      const renderPhotos = this.photoWall.shouldRender() && !this.photoFireworks.hasPhotos;
+      if (renderPhotos !== this.photoOutputActive) this._resize();
       this._renderFrame();
       if (!this._firstFrameRendered) {
         this._firstFrameRendered = true;

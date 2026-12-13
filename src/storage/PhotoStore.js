@@ -5,9 +5,9 @@ export const MAX_LOCAL_PHOTOS = 100;
 
 /**
  * 将用户上传的任意图片文件统一规范化为 sRGB 像素的 JPEG DataURL，
- * 最长边限制在 1024px，防止大图占满显存及广色域偏色。
+ * 保存最长边 2048px 的照片，挂件使用独立缩略图控制显存占用。
  */
-export function normalizeImageFile(file, { maxSide = 1024, quality = 0.88, maxBytes = Infinity } = {}) {
+export function normalizeImageFile(file, { maxSide = 2048, quality = 0.94, maxBytes = Infinity } = {}) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('读取图片文件失败'));
@@ -18,6 +18,7 @@ export function normalizeImageFile(file, { maxSide = 1024, quality = 0.88, maxBy
         const scale = Math.min(1, maxSide / Math.max(img.width, img.height, 1));
         let w = Math.max(1, Math.round(img.width * scale));
         let h = Math.max(1, Math.round(img.height * scale));
+        let encodeQuality = quality;
 
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d', { colorSpace: 'srgb' }) || canvas.getContext('2d');
@@ -28,15 +29,20 @@ export function normalizeImageFile(file, { maxSide = 1024, quality = 0.88, maxBy
         while (true) {
           canvas.width = w;
           canvas.height = h;
+          ctx.imageSmoothingQuality = 'high';
           ctx.fillStyle = '#09070c';
           ctx.fillRect(0, 0, w, h);
           ctx.drawImage(img, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          const dataUrl = canvas.toDataURL('image/jpeg', encodeQuality);
           const padding = dataUrl.endsWith('==') ? 2 : dataUrl.endsWith('=') ? 1 : 0;
           const bytes = (dataUrl.length - 23) * 3 / 4 - padding;
           if (dataUrl.startsWith('data:image/jpeg;base64,') && bytes <= maxBytes) {
             resolve({ dataUrl, width: w, height: h });
             return;
+          }
+          if (encodeQuality > Math.min(quality, 0.74)) {
+            encodeQuality = Math.max(0.74, encodeQuality - 0.06);
+            continue;
           }
           if (Math.max(w, h) <= 64) {
             reject(new Error('无法将照片压缩到分享大小'));
@@ -44,6 +50,7 @@ export function normalizeImageFile(file, { maxSide = 1024, quality = 0.88, maxBy
           }
           w = Math.max(1, Math.floor(w * 0.8));
           h = Math.max(1, Math.floor(h * 0.8));
+          encodeQuality = quality;
         }
       };
       img.src = reader.result;

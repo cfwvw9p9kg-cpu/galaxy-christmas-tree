@@ -1,6 +1,6 @@
 import {
   MAX_SHARE_PHOTOS, createTreeShare, requestTreeShare, treeShareIdentity, treeShareUrl,
-} from '../storage/TreeShare.js?v=share100';
+} from '../storage/TreeShare.js?v=untitled-clear-photos';
 import { renderTreeSharePoster } from './TreeSharePoster.js';
 
 const SHARER_NAME_KEY = 'galaxy_tree_sharer_name';
