@@ -123,10 +123,7 @@ export class Controls {
     this.syncModeUI();
     this.syncFullscreenUI();
     this.syncSoundUI();
-    this.sound?.setOnChange?.(() => {
-      this.syncSoundUI();
-      if (this.sound.playbackError) this._showToast(this.sound.playbackError, 4200);
-    });
+    this.sound?.setOnChange?.(() => this.syncSoundUI());
     if (sharedTree) {
       document.body.classList.add('shared-mode');
       this.btnPhotos.classList.add('hidden');
@@ -796,6 +793,16 @@ export class Controls {
       }
       this.btnSound.setAttribute('aria-label', label);
       this.btnSound.title = `${label}${trackName ? ` · ${trackName}` : ''} (M)`;
+    }
+    if (this.sound?.trackLoad) {
+      this._musicBufferHintActive = true;
+      this._showToast(this.btnSound.getAttribute('aria-label'), 90000);
+    } else if (this.sound?.playbackError) {
+      this._musicBufferHintActive = false;
+      this._showToast(this.sound.playbackError, 4200);
+    } else if (playing && this._musicBufferHintActive) {
+      this._musicBufferHintActive = false;
+      this._showToast(`正在播放：${trackName}`, 2400);
     }
     if (playing && this._autoplayHintActive && this.hintEl?.classList.contains('is-toast')) {
       this._autoplayHintActive = false;

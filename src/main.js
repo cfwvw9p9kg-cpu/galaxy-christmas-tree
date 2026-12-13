@@ -1,6 +1,6 @@
 import { Experience } from './scene/Experience.js?v=untitled-clear-photos';
 import { HandController } from './interaction/HandController.js';
-import { Controls } from './ui/Controls.js?v=untitled-clear-photos';
+import { Controls } from './ui/Controls.js?v=untitled-clear-photos-2';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
 import { SoundEngine } from './audio/SoundEngine.js?v=untitled-clear-photos';
 import { PUBLISHED_TRACKS } from './config/published-tracks.js?v=untitled-clear-photos';
