@@ -1,4 +1,4 @@
-import { Experience } from './scene/Experience.js?v=untitled-clear-photos';
+import { Experience } from './scene/Experience.js?v=photo-ready-fireworks';
 import { HandController } from './interaction/HandController.js';
 import { Controls } from './ui/Controls.js?v=untitled-clear-photos-2';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';

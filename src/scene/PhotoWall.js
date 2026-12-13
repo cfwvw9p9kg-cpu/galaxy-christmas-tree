@@ -23,7 +23,8 @@ export class PhotoWall {
     this.renderer = renderer;
     this.group = new THREE.Group();
     this.items = [];
-    this.thumbnailQueue = [Promise.resolve(), Promise.resolve()];
+    this.thumbnailQueue = Array.from({ length: 4 }, () => Promise.resolve());
+    this.thumbnailLane = 0;
     this.focusedTextureId = null;
     this.focusedTexture = null;
     this.focusedTextureRequest = 0;
@@ -166,6 +167,7 @@ export class PhotoWall {
     if (!this.items.some(item => item.tex === texture)) return;
     return new Promise(resolve => {
       const image = new Image();
+      image.decoding = 'async';
       if (/^https?:\/\//i.test(dataUrl)) image.crossOrigin = 'anonymous';
       image.onerror = () => resolve();
       image.onload = () => {
@@ -182,6 +184,7 @@ export class PhotoWall {
             side, side, 0, 0, size, size);
           texture.image = canvas;
           texture.needsUpdate = true;
+          texture.userData.ready = true;
         } finally {
           resolve();
         }
@@ -204,9 +207,23 @@ export class PhotoWall {
     tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = Math.min(8, this.renderer?.capabilities?.getMaxAnisotropy?.() || 4);
 
-    // Bound full-image decoding when restoring a large photo collection.
-    const lane = this.items.length % this.thumbnailQueue.length;
-    this.thumbnailQueue[lane] = this.thumbnailQueue[lane].then(() => this._loadThumbnail(tex, dataUrl));
+    // Start network requests together; a slow image must not hold up later photos.
+    // Only decode/crop four full images at once, and release each temporary URL.
+    const controller = new AbortController();
+    tex.userData.loadController = controller;
+    const download = fetch(dataUrl, { signal: controller.signal }).then(response => {
+      if (!response.ok) throw new Error('Photo download failed');
+      return response.blob();
+    });
+    download.then(blob => {
+      const lane = this.thumbnailLane++ % this.thumbnailQueue.length;
+      this.thumbnailQueue[lane] = this.thumbnailQueue[lane].then(async () => {
+        if (controller.signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        try { await this._loadThumbnail(tex, url); }
+        finally { URL.revokeObjectURL(url); }
+      }).catch(() => {});
+    }).catch(() => {});
 
     const photoMat = new THREE.MeshBasicMaterial({
       map: tex,
@@ -340,6 +357,7 @@ export class PhotoWall {
   _disposeItem(item) {
     if (item.id === this.focusedTextureId) this.setFocusedPhoto(null);
     this.group.remove(item.cardGroup);
+    item.tex.userData.loadController?.abort();
     item.tex.dispose();
     item.photoMat.dispose();
     item.frameMat.dispose();
@@ -619,7 +637,7 @@ export class PhotoWall {
         item.currentOpacity = 0;
       }
 
-      const visibleCard = item.currentOpacity > 0.004;
+      const visibleCard = Boolean(item.tex.userData.ready) && item.currentOpacity > 0.004;
       item.cardGroup.visible = visibleCard;
       if (visibleCard) {
         const showEdge = showGalleryRims || item.flipTime < FLIP_SECONDS;

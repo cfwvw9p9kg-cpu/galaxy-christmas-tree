@@ -125,7 +125,7 @@ void main() {
   gl_PointSize = clamp(u_size * (${DISTANCE}.0 / -view.z) * (0.81 + 0.33 * seed), 1.0, 5.0);
   vec2 edgeUv = abs(uv);
   float edge = max(edgeUv.x, edgeUv.y) + 0.10 * min(edgeUv.x, edgeUv.y);
-  v_alpha = aOpacity * smoothstep(${LAUNCH_SECONDS}, 1.24, u_age) * (1.0 - release) * mix(1.0, 0.52, u_detail);
+  v_alpha = aOpacity * smoothstep(${LAUNCH_SECONDS}, 1.24, u_age) * (1.0 - release) * mix(1.0, 0.12, u_detail);
   v_alpha *= 1.0 - smoothstep(0.37, 0.51, edge + 0.045 * (seed - 0.5));
   vec3 litColor = clamp(aColor * (1.08 + 0.12 * seed) + vec3(0.035), 0.0, 1.0);
   v_color = mix(litColor, aColor, u_detail);
@@ -214,7 +214,8 @@ void main() {
   vec2 p = abs(v_uv * 2.0 - 1.0);
   float edge = 1.0 - smoothstep(0.68, 0.995, max(p.x, p.y) + 0.08 * min(p.x, p.y));
   float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-  gl_FragColor = vec4(photo.rgb, photo.a * u_detail * edge * (0.90 + 0.08 * grain));
+  gl_FragColor = vec4(photo.rgb, photo.a * u_detail * edge * (0.98 + 0.02 * grain));
+  #include <colorspace_fragment>
 }
 `;
 
@@ -308,6 +309,9 @@ class PhotoFirework {
     this.photo.geometry.setAttribute('aOpacity', new THREE.BufferAttribute(cloud.opacity, 1));
     if (cloud.source) {
       const texture = new THREE.Texture(cloud.source);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.magFilter = THREE.LinearFilter;
       texture.needsUpdate = true;
       this.detail.material.uniforms.u_image.value = texture;
     }

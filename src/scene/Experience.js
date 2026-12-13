@@ -4,8 +4,8 @@ import { TreeParticles } from './TreeParticles.js';
 import { RibbonMesh } from './RibbonMesh.js';
 import { SparkBurst } from './SparkBurst.js';
 import { ShootingStar } from './ShootingStar.js';
-import { PhotoWall } from './PhotoWall.js?v=untitled-clear-photos';
-import { PhotoFireworks } from './PhotoFireworks.js';
+import { PhotoWall } from './PhotoWall.js?v=photo-ready-fireworks';
+import { PhotoFireworks } from './PhotoFireworks.js?v=photo-ready-fireworks';
 import { AdaptiveResolution } from './AdaptiveResolution.js';
 import { canvasPoint, isLandscapeRotated } from '../ui/MobileLandscape.js';
 
@@ -857,7 +857,7 @@ export class Experience {
     const w = Math.max(1, Math.round(cssW * scale));
     const h = Math.max(1, Math.round(cssH * scale));
     // Composite the lighter tree scene into a sharp output for the photo pass.
-    this.photoOutputActive = this.photoWall.shouldRender() && !this.photoFireworks.hasPhotos;
+    this.photoOutputActive = (this.photoWall.shouldRender() || this.photoFireworks.hasPhotos);
     const photoScale = Math.min(window.devicePixelRatio || 1, 2, 1920 / Math.max(cssW, cssH));
     const outputW = this.photoOutputActive ? Math.round(cssW * photoScale) : w;
     const outputH = this.photoOutputActive ? Math.round(cssH * photoScale) : h;
@@ -1095,7 +1095,7 @@ export class Experience {
       const treeReady = this.introCompleted && this.scatterFactor < 0.03;
       this._advanceCountdown(dt, treeReady);
       const showReady = treeReady && !this.fireworkCountdown;
-      this.photoFireworks.update(dt, showReady, this.renderW, this.renderH, this.targetTheme.accent);
+      this.photoFireworks.update(dt, showReady, this.outputW, this.outputH, this.targetTheme.accent);
 
       this._lerpTheme(dt);
       this._updateCamera();
@@ -1118,7 +1118,7 @@ export class Experience {
         this.hoveredPhotoId,
         !this.fireworkCountdown
       );
-      const renderPhotos = this.photoWall.shouldRender() && !this.photoFireworks.hasPhotos;
+      const renderPhotos = (this.photoWall.shouldRender() || this.photoFireworks.hasPhotos);
       if (renderPhotos !== this.photoOutputActive) this._resize();
       this._renderFrame();
       if (!this._firstFrameRendered) {
