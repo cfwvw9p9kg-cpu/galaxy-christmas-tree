@@ -24,6 +24,20 @@ function decodeAudioCompat(ctx, arrayBuffer) {
   });
 }
 
+export function audioBufferState(audio) {
+  let fromStart = 0;
+  let endAtPosition = audio.currentTime;
+  for (let i = 0; i < audio.buffered.length; i++) {
+    const start = audio.buffered.start(i), end = audio.buffered.end(i);
+    if (start <= fromStart + 0.05) fromStart = Math.max(fromStart, end);
+    if (start <= endAtPosition + 0.05 && end >= audio.currentTime) endAtPosition = Math.max(endAtPosition, end);
+  }
+  return {
+    ahead: Math.max(0, endAtPosition - audio.currentTime),
+    complete: Number.isFinite(audio.duration) && audio.duration > 0 && fromStart >= audio.duration - 0.1,
+  };
+}
+
 export class SoundEngine {
   constructor(options = {}) {
     this.onChange = options.onChange || (() => {});
@@ -429,6 +443,8 @@ export class SoundEngine {
     globalThis.clearInterval(this.playbackWatch);
     this.playbackWatch = 0;
     this.audioWasPlaying = false;
+    this.recoveryLoad?.abort();
+    this.recoveryLoad = null;
     this.trackLoad?.controller.abort();
     this.trackLoad = null;
     this.publishedTrackSrc = null;
@@ -650,14 +666,15 @@ export class SoundEngine {
         this.audioWasPlaying = true;
         this.lastAudioTime = audio.currentTime;
         this.lastAudioProgress = Date.now();
+        this._syncPublishedBuffer();
         this._emitChange();
       });
-      audio.addEventListener('progress', () => {
-        if (this.autoplayBlocked || this.publishedTrackSrc !== this.currentTrack.src || !Number.isFinite(audio.duration)) return;
-        if (audio.buffered.length && audio.buffered.end(audio.buffered.length - 1) >= audio.duration - 0.25) {
-          this.bufferedTracks.resumePrefetch();
-        }
-      });
+      audio.addEventListener('progress', () => this._syncPublishedBuffer());
+      for (const event of ['waiting', 'stalled']) {
+        audio.addEventListener(event, () => {
+          if (this.enabled && this.publishedTrackSrc === this.currentTrack.src) this.bufferedTracks.pausePrefetch();
+        });
+      }
       audio.addEventListener('pause', () => this._emitChange());
       audio.addEventListener('error', () => this._emitChange());
       globalThis.document?.body?.append(audio);
@@ -722,32 +739,74 @@ export class SoundEngine {
     return load.promise;
   }
 
+  _syncPublishedBuffer() {
+    const audio = this.publishedAudio;
+    if (!audio || this.autoplayBlocked || !this.enabled || this.publishedTrackSrc !== this.currentTrack.src) return;
+    // A tail range used for metadata does not mean the middle of the song is buffered.
+    if (audioBufferState(audio).complete && !audio.paused && audio.readyState >= 3) this.bufferedTracks.resumePrefetch();
+    else this.bufferedTracks.pausePrefetch();
+  }
+
   _recoverPublishedPlayback() {
     const audio = this.publishedAudio;
     if (!audio || !this.enabled || this.suspendedByPage || !this.currentTrack.src ||
         this.publishedTrackSrc !== this.currentTrack.src || !this.audioWasPlaying) return;
     const now = Date.now();
-    if (audio.currentTime !== this.lastAudioTime) {
+    if (Math.abs(audio.currentTime - this.lastAudioTime) > 0.03) {
       this.lastAudioTime = audio.currentTime;
       this.lastAudioProgress = now;
       this.audioRecoveryAttempts = 0;
       return;
     }
-    if (now - this.lastAudioProgress < 8000 || this.audioRecoveryAttempts >= 3) return;
+    if (now - this.lastAudioProgress < 3000 || this.audioRecoveryAttempts >= 3) return;
     this.lastAudioProgress = now;
     this.audioRecoveryAttempts++;
-    if (audio.error || audio.readyState < 2 || this.audioRecoveryAttempts > 1) {
-      const position = this.lastAudioTime;
-      const trackSource = this.currentTrack.src;
-      audio.addEventListener('loadedmetadata', () => {
-        if (this.publishedTrackSrc === trackSource && this.currentTrack.src === trackSource &&
-            Number.isFinite(audio.duration)) {
-          audio.currentTime = Math.min(position, Math.max(0, audio.duration - 0.1));
-        }
-      }, { once: true });
-      audio.load();
+    this.bufferedTracks.pausePrefetch();
+    // Never reload a healthy stream: load() discards its already downloaded ranges.
+    if (audio.paused || audioBufferState(audio).ahead > 0.3) audio.play().catch(() => {});
+    if (!audio.src.startsWith('blob:') && (audio.error || audioBufferState(audio).ahead < 0.3)) {
+      void this._repairPublishedStream();
     }
-    audio.play().catch(() => {});
+  }
+
+  async _repairPublishedStream() {
+    if (this.recoveryLoad) return;
+    const audio = this.publishedAudio, src = this.currentTrack.src, position = audio.currentTime;
+    const controller = new AbortController();
+    this.recoveryLoad = controller;
+    const timer = globalThis.setTimeout(() => controller.abort(), 30000);
+    const active = () => !controller.signal.aborted && this.enabled && !this.suspendedByPage &&
+      this.publishedTrackSrc === src && this.currentTrack.src === src;
+    try {
+      // Fetch a complete local fallback only after a real playback stall, not before starting.
+      const url = this.bufferedTracks.get(src) || await this.bufferedTracks.load(src, controller.signal);
+      if (!active() || audio.currentTime > position + 0.25) return;
+      await new Promise((resolve, reject) => {
+        const finish = error => {
+          audio.removeEventListener('loadedmetadata', ready);
+          audio.removeEventListener('error', failed);
+          controller.signal.removeEventListener('abort', aborted);
+          globalThis.clearTimeout(metadataTimer);
+          error ? reject(error) : resolve();
+        };
+        const ready = () => finish();
+        const failed = () => finish(new Error('Audio fallback failed'));
+        const aborted = () => finish(new DOMException('Aborted', 'AbortError'));
+        const metadataTimer = globalThis.setTimeout(failed, 5000);
+        audio.addEventListener('loadedmetadata', ready, { once: true });
+        audio.addEventListener('error', failed, { once: true });
+        controller.signal.addEventListener('abort', aborted, { once: true });
+        audio.src = url;
+      });
+      if (!active()) return;
+      audio.currentTime = Math.min(position, Math.max(0, audio.duration - 0.1));
+      await audio.play();
+    } catch {
+      // Keep the original playback state; a subsequent watchdog tick can retry.
+    } finally {
+      globalThis.clearTimeout(timer);
+      if (this.recoveryLoad === controller) this.recoveryLoad = null;
+    }
   }
 
   async selectTrack(index) {
